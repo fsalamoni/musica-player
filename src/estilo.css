@@ -149,5 +149,5 @@
   .entrada .bt { background: #fff; color: var(--semente); }
   .entrada .bt.leve { background: transparent; color: #fff; box-shadow: inset 0 0 0 1.5px #ffffff59; }
   .entrada :focus-visible { outline-color: var(--polpa); }
-  @media (min-width: 56rem) { .entrada { justify-content: center; padding-left: 10vw; } .entrada .fruta { top: -10dvh; right: -12vw; width: 95dvh; } }
+  @media (min-width: 56rem) { .entrada { justify-content: center; padding-left: 10vw; } .entrada .fruta { top: -10dvh; right: -12vw; width: min(95dvh, 52vw); } }
 }
