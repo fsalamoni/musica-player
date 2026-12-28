@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Teste do player</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#14342b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--fundo:light-dark(#f3f6f4,#0e1513);--carta:light-dark(#fff,#18221f);--texto:light-dark(#15211d,#e8efec);--fraco:light-dark(#50615b,#a0b1aa);--linha:light-dark(#d5dfda,#2b3934);--acao:light-dark(#14342b,#8fe0bd);--sobre:light-dark(#fff,#0b1f18);--ok:light-dark(#11734b,#7fdcb0);--ruim:light-dark(#a8321f,#ff9d8a)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fundo);color:var(--texto);font:17px/1.5 system-ui,sans-serif;padding:24px 16px 48px}
+main{max-width:34rem;margin:auto;display:grid;gap:14px}
+h1{font-size:1.6rem;line-height:1.2;margin:0}
+h2{font-size:1.1rem;margin:0}
+p{margin:6px 0 0}
+.fraco{color:var(--fraco)}
+section{background:var(--carta);border:1px solid var(--linha);border-radius:14px;padding:16px}
+button{font:inherit;font-weight:600;min-height:48px;width:100%;margin-top:12px;border:0;border-radius:10px;padding:10px 16px;background:var(--acao);color:var(--sobre);cursor:pointer}
+button.leve{background:none;color:var(--acao);border:1px solid var(--linha)}
+button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+button:disabled{opacity:.5}
+.ok{color:var(--ok);font-weight:600}.ruim{color:var(--ruim);font-weight:600}
+textarea{width:100%;height:11rem;margin-top:12px;font:13px/1.4 ui-monospace,monospace;background:var(--fundo);color:var(--texto);border:1px solid var(--linha);border-radius:10px;padding:10px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Teste do player</h1>
+  <p class="fraco">Isto ainda não é o player: são 6 passos para saber o que o seu celular permite. Faça na ordem. Suas músicas não saem do aparelho.</p>
+  <p id="aviso" class="ruim" role="alert" hidden></p>
+</header>
+
+<section><h2>1. Instalar</h2>
+  <p id="s1" role="status"></p>
+  <button id="instalar" hidden>Instalar no celular</button>
+</section>
+
+<section><h2>2. Escolher a pasta de músicas</h2>
+  <p class="fraco">Escolha uma pasta com pelo menos 3 músicas. O Android não deixa usar a pasta Download inteira.</p>
+  <p id="s2" role="status"></p>
+  <button id="liberar" hidden>Liberar a pasta de novo</button>
+  <button id="pasta">Escolher pasta</button>
+  <button id="arquivos" class="leve">A pasta não abriu? Escolher músicas uma a uma</button>
+  <input id="input" type="file" accept="audio/*" multiple hidden>
+</section>
+
+<section id="passo3"><h2>3. Tocar com a tela bloqueada</h2>
+  <p class="fraco">Toque no botão e bloqueie a tela por 1 minuto. Tocam só os 20 segundos finais de cada música, para testar a troca.</p>
+  <p id="agora" role="status"></p>
+  <p id="s3" role="status"></p>
+  <button id="tocar">Começar o teste</button>
+  <button id="parar" class="leve" hidden>Parar</button>
+</section>
+
+<section><h2>4. Guardar para ouvir sem internet</h2>
+  <p id="s4" role="status"></p>
+  <button id="guardar">Guardar 3 músicas</button>
+</section>
+
+<section><h2>5. Fechar, ligar o modo avião e reabrir</h2>
+  <p class="fraco">Feche o app na lista de apps recentes, ligue o modo avião (com o Wi-Fi desligado) e abra de novo pelo ícone.</p>
+  <p id="s5a" role="status"></p>
+  <p id="s5b" role="status"></p>
+  <button id="offline" hidden>Tocar uma música guardada</button>
+</section>
+
+<section><h2>6. Enviar o resultado</h2>
+  <p class="fraco">Desligue o modo avião, copie e cole na conversa com o Claude. O texto não tem nomes de músicas.</p>
+  <button id="copiar">Copiar resultado</button>
+  <textarea id="texto" readonly aria-label="Resultado do teste"></textarea>
+</section>
+<audio id="audio"></audio>
+</main>
+<script>
+const $ = id => document.getElementById(id), audio = $('audio');
+const AUDIO = /\.(mp3|m4a|aac|flac|ogg|oga|opus|wav|wma|amr|3gp)$/i;
+const TRECHO = 20;
+const modo = matchMedia('(display-mode: standalone)').matches ? 'instalado' : 'navegador';
+const r = JSON.parse(localStorage.r || '{}');
+const chrome = +(navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1] || 0;
+let fila = [], pos = 0, ultimo = null, emTeste = false;
+
+/* ---------- guardar dados ---------- */
+const db = new Promise((ok, ruim) => {
+  const q = indexedDB.open('prova', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('kv');
+  q.onsuccess = () => ok(q.result); q.onerror = () => ruim(q.error);
+});
+async function kv(tipo, chave, valor) {
+  const t = (await db).transaction('kv', tipo === 'get' ? 'readonly' : 'readwrite');
+  const q = tipo === 'get' ? t.objectStore('kv').get(chave) : t.objectStore('kv').put(valor, chave);
+  return new Promise((ok, ruim) => { t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => ruim(t.error); });
+}
+function salvar() { localStorage.r = JSON.stringify(r); mostrar(); }
+function falha(id, e) { diz(id, 'Falhou: ' + (e.message || e.name), 'ruim'); (r.erros ??= []).push(id + ' ' + e.name + ': ' + e.message); r.erros = r.erros.slice(-8); salvar(); }
+function diz(id, texto, classe = '') { $(id).textContent = texto; $(id).className = classe; }
+
+/* ---------- pasta ---------- */
+async function ler(dir) {
+  const achados = [], pilha = [dir];
+  while (pilha.length) {
+    const d = pilha.pop();
+    try {
+      for await (const h of d.values()) if (h.kind === 'directory') pilha.push(h); else if (AUDIO.test(h.name)) achados.push(h);
+    } catch (e) { if (d === dir) throw e; r.pastasPuladas = (r.pastasPuladas || 0) + 1; } // subpasta protegida pelo sistema
+  }
+  return achados;
+}
+async function usarPasta(dir) {
+  const t = performance.now(), achados = await ler(dir);
+  if (achados[0]) await (await achados[0].getFile()).slice(0, 1024).arrayBuffer(); // prova que lê o conteúdo
+  fila = achados;
+  return { total: achados.length, seg: +((performance.now() - t) / 1000).toFixed(1) };
+}
+$('pasta').onclick = async () => {
+  try {
+    const dir = await showDirectoryPicker({ id: 'musicas', startIn: 'music', mode: 'read' });
+    diz('s2', 'Lendo a pasta…');
+    const res = await usarPasta(dir);
+    await kv('put', 'pasta', dir);
+    r.pasta = { ...res, modo, abertura: r.aberturas, quando: Date.now() };
+    delete r.reabrir; $('liberar').hidden = true; salvar();
+    $('passo3').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) { if (e.name !== 'AbortError') falha('s2', e); }
+};
+$('arquivos').onclick = () => $('input').click();
+$('input').onchange = e => { fila = [...e.target.files]; r.avulsos = fila.length; salvar(); };
+
+async function conferirPasta() {
+  if (!r.pasta) return;
+  const reabriu = r.aberturas > r.pasta.abertura;
+  diz('s2', 'Lendo a pasta…');
+  const dir = await kv('get', 'pasta');
+  const perm = await dir.queryPermission({ mode: 'read' });
+  if (reabriu) (r.historico ??= []).push({ h: Math.round((Date.now() - r.pasta.quando) / 36e5 * 10) / 10, modo, perm });
+  r.historico = r.historico?.slice(-10);
+  const res = perm === 'granted' ? { ...await usarPasta(dir), sozinha: true, modo } : { sozinha: false, perm, modo };
+  $('liberar').hidden = res.sozinha;
+  if (reabriu) r.reabrir = res;
+  salvar();
+}
+$('liberar').onclick = async () => {
+  try {
+    const dir = await kv('get', 'pasta'), perm = await dir.requestPermission({ mode: 'read' });
+    if (r.reabrir) r.reabrir.aposToque = perm;
+    if (perm === 'granted') { const res = await usarPasta(dir); if (r.reabrir) Object.assign(r.reabrir, res); $('liberar').hidden = true; }
+    salvar();
+  } catch (e) { falha('s2', e); }
+};
+
+/* ---------- tocar ---------- */
+const arquivo = x => x.getFile ? x.getFile() : x;
+async function tocar(i, falhas = 0) {
+  if (falhas >= fila.length) { emTeste = false; mostrar(); throw new Error('nenhum arquivo pôde ser tocado'); }
+  pos = (i + fila.length) % fila.length; ultimo = null;
+  try {
+    const f = await arquivo(fila[pos]);
+    URL.revokeObjectURL(audio.src);
+    audio.src = URL.createObjectURL(f);
+    await new Promise((ok, ruim) => { audio.onloadedmetadata = ok; audio.onerror = () => ruim(audio.error); setTimeout(ruim, 8000, new Error('demorou demais para abrir')); });
+    if (emTeste && audio.duration > TRECHO && isFinite(audio.duration)) audio.currentTime = audio.duration - TRECHO;
+    navigator.mediaSession.metadata = new MediaMetadata({ title: f.name.replace(/\.[^.]+$/, ''), artist: 'Teste do player', artwork: [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }] });
+    await audio.play();
+    diz('agora', 'Tocando agora: ' + f.name, 'ok');
+  } catch (e) {
+    if (e.name === 'NotAllowedError') throw e; // bloqueio do sistema, não é defeito do arquivo
+    if (emTeste) r.bloqueio.naoTocaram++;
+    return tocar(pos + 1, falhas + 1);
+  }
+}
+const passar = (d, botao) => {
+  if (emTeste && document.hidden) botao ? r.bloqueio.botoes++ : r.bloqueio.trocasTentadas++;
+  return tocar(pos + d).then(() => { if (emTeste && document.hidden && !botao) r.bloqueio.trocas++; }).catch(e => falha('s3', e));
+};
+audio.onended = () => { if (emTeste) passar(1); };
+audio.ontimeupdate = () => {
+  const t = audio.currentTime;
+  if (emTeste && document.hidden && ultimo !== null && t > ultimo) { r.bloqueio.seg += Math.min(t - ultimo, 5); localStorage.r = JSON.stringify(r); }
+  ultimo = t;
+};
+const acao = (nome, f) => { try { navigator.mediaSession.setActionHandler(nome, f); } catch {} };
+acao('play', () => { if (emTeste && document.hidden) r.bloqueio.botoes++; audio.play(); });
+acao('pause', () => { if (emTeste && document.hidden) r.bloqueio.botoes++; audio.pause(); });
+acao('nexttrack', () => passar(1, true));
+acao('previoustrack', () => passar(-1, true));
+
+$('tocar').onclick = () => {
+  emTeste = true;
+  r.bloqueio = { seg: 0, trocas: 0, trocasTentadas: 0, botoes: 0, naoTocaram: 0, modo };
+  tocar(0).catch(e => falha('s3', e)); salvar();
+};
+$('parar').onclick = () => { audio.pause(); diz('agora', ''); emTeste = false; salvar(); };
+document.onvisibilitychange = () => { ultimo = null; salvar(); };
+
+/* ---------- offline ---------- */
+$('guardar').onclick = async () => {
+  $('guardar').disabled = true;
+  try {
+    diz('s4', 'Guardando…');
+    const fs = [];
+    for (const x of fila.slice(0, 3)) { const f = await arquivo(x); fs.push({ nome: f.name, blob: new Blob([await f.arrayBuffer()], { type: f.type }) }); }
+    await kv('put', 'offline', fs);
+    const pronto = await Promise.race([navigator.serviceWorker.ready, new Promise(ok => setTimeout(ok, 10000))]);
+    if (!pronto) throw new Error('o modo offline não foi ativado');
+    const protegido = await navigator.storage.persist(), { quota } = await navigator.storage.estimate();
+    r.guardar = { faixas: fs.length, mb: +(fs.reduce((s, f) => s + f.blob.size, 0) / 1e6).toFixed(1), protegido, espacoGB: +(quota / 1e9).toFixed(1), abertura: r.aberturas };
+    delete r.offline; salvar();
+  } catch (e) { falha('s4', e); }
+  mostrar();
+};
+$('offline').onclick = async () => {
+  try {
+    const semRede = await fetch('ping.txt?' + Date.now(), { cache: 'no-store' }).then(() => false, () => true);
+    if (!semRede) return diz('s5b', 'O celular ainda está com internet. Ligue o modo avião, desligue o Wi-Fi e tente de novo.', 'ruim');
+    emTeste = false;
+    fila = (await kv('get', 'offline')).map(f => new File([f.blob], f.nome, { type: f.blob.type }));
+    await tocar(0);
+    r.offline = { tocou: true, abriuSemRede: !navigator.onLine || semRede, modo }; salvar();
+  } catch (e) { falha('s5b', e); }
+};
+
+/* ---------- tela ---------- */
+function mostrar() {
+  const b = r.bloqueio, n = r.pasta?.total;
+  modo === 'instalado' ? diz('s1', 'Pronto: aberto como app instalado.', 'ok')
+    : diz('s1', 'Toque em Instalar. Se o botão não aparecer, use o menu ⋮ do Chrome e “Adicionar à tela inicial”. Depois abra pelo ícone novo e siga lá.');
+  if (!$('liberar').hidden) diz('s2', 'O celular pede para liberar a pasta de novo. Toque no botão abaixo.');
+  else if (!fila.length && (r.pasta && n || r.avulsos)) diz('s2', r.pasta ? 'Lendo a pasta…' : 'Escolha as músicas de novo.');
+  else if (r.pasta) diz('s2', n ? `Passou: ${n} áudios encontrados em ${r.pasta.seg} s.` : 'A pasta abriu, mas não achei áudios. Escolha outra.', n ? 'ok' : 'ruim');
+  else if (r.avulsos) diz('s2', `${r.avulsos} músicas escolhidas uma a uma.`);
+  $('tocar').disabled = fila.length < 2; $('guardar').disabled = !fila.length;
+  $('tocar').hidden = emTeste; $('parar').hidden = !emTeste;
+  if (b) {
+    const ok = b.trocas >= 2 && b.seg >= 40;
+    diz('s3', ok ? `Passou: tocou ${Math.round(b.seg)} s com a tela bloqueada e trocou de música ${b.trocas} vezes.`
+      : `Até agora: ${Math.round(b.seg)} s e ${b.trocas} trocas com a tela bloqueada. Precisa de 40 s e 2 trocas.`, ok ? 'ok' : '');
+  } else if (fila.length < 2) diz('s3', fila.length ? 'Só achei 1 música. Escolha no passo 2 uma pasta com 3 ou mais para liberar o botão.' : 'O botão abaixo libera quando houver músicas no passo 2.', 'fraco');
+  if (r.guardar) diz('s4', `Guardadas: ${r.guardar.faixas} músicas (${r.guardar.mb} MB). Falta testar sem internet no passo 5.`, 'ok');
+  else if (!fila.length) diz('s4', 'Primeiro escolha as músicas no passo 2.', 'fraco');
+  const p = r.reabrir;
+  if (p) p.sozinha ? diz('s5a', 'Pasta: passou, continuou liberada ao reabrir.', 'ok')
+    : diz('s5a', p.aposToque === 'granted' ? 'Pasta: voltou depois de um toque.' : 'Pasta: o celular pede para liberar de novo. O botão está no passo 2.');
+  $('offline').hidden = !(r.guardar && r.aberturas > r.guardar.abertura);
+  if (r.offline) diz('s5b', 'Offline: passou, abriu e tocou sem internet.', 'ok');
+  $('texto').value = 'Resultado do teste do player\n' + JSON.stringify({ android: (navigator.userAgent.match(/Android [\d.]+/) || ['outro'])[0], chrome, modo, ...r }, null, 1);
+}
+$('copiar').onclick = async () => {
+  mostrar();
+  try { await navigator.clipboard.writeText($('texto').value); } catch { $('texto').select(); document.execCommand('copy'); }
+  $('copiar').textContent = 'Copiado. Agora cole na conversa';
+};
+let convite;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); convite = e; $('instalar').hidden = false; });
+$('instalar').onclick = () => { convite.prompt(); $('instalar').hidden = true; };
+
+/* ---------- abertura ---------- */
+(async () => {
+  if (performance.getEntriesByType('navigation')[0]?.type !== 'reload') r.aberturas = (r.aberturas || 0) + 1;
+  const aviso = self !== top ? 'Esta página está dentro de outra e o teste daria errado. Abra o endereço direto no Chrome.'
+    : !self.showDirectoryPicker ? 'Este navegador não permite escolher pasta. Abra no Chrome atualizado (versão 132 ou mais nova).' : '';
+  if (aviso) { $('aviso').textContent = aviso; $('aviso').hidden = false; $('pasta').disabled = !self.showDirectoryPicker; }
+  salvar();
+  navigator.serviceWorker?.register('sw.js').catch(e => falha('s4', e));
+  await conferirPasta().catch(e => falha('s2', e));
+  document.documentElement.dataset.pronto = 1;
+})();
+</script>
+</body>
+</html>
