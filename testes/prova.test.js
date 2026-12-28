@@ -10,7 +10,7 @@ const srv = http.createServer((q, s) => {
 (async () => {
   await new Promise(ok => srv.listen(8123, ok));
   const perfil = fs.mkdtempSync('/tmp/prova-');
-  const abrir = async () => {
+  const abrir = async negar => {
     const ctx = await chromium.launchPersistentContext(perfil, { ...devices['Pixel 7'], args: ['--autoplay-policy=user-gesture-required'] });
     await ctx.addInitScript(() => {
       self.showDirectoryPicker = async () => {
@@ -24,6 +24,7 @@ const srv = http.createServer((q, s) => {
         return raiz;
       };
     });
+    if (negar) await ctx.addInitScript(() => { FileSystemHandle.prototype.queryPermission = async () => 'prompt'; FileSystemHandle.prototype.requestPermission = async () => 'granted'; });
     const p = ctx.pages()[0]; p.on('pageerror', e => { throw e; });
     await p.goto('http://localhost:8123/'); await p.waitForSelector('html[data-pronto]');
     return { ctx, p, r: () => p.evaluate(() => JSON.parse(localStorage.r)) };
@@ -32,10 +33,12 @@ const srv = http.createServer((q, s) => {
   let { ctx, p, r } = await abrir();
   assert(await p.isDisabled('#tocar'));
   await p.click('#pasta'); await p.waitForSelector('#s2.ok');
+  await p.reload(); await p.waitForSelector('html[data-pronto]');
+  assert(!await p.isDisabled('#tocar'), 'recarregar mantém as músicas prontas para tocar');
   assert.equal((await r()).pasta.total, 4);
   await p.click('#tocar');
   await p.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
-  await p.waitForTimeout(65000);
+  for (let i = 0, b; i < 80 && !(b && b.trocas >= 2 && b.seg >= 41 && b.naoTocaram); i++) { await p.waitForTimeout(1000); b = (await r()).bloqueio; }
   await p.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
   await p.waitForSelector('#s3.ok');
   const b = (await r()).bloqueio;
@@ -44,6 +47,14 @@ const srv = http.createServer((q, s) => {
   await p.click('#guardar'); await p.waitForSelector('#s4.ok');
   await p.reload(); await p.waitForSelector('html[data-pronto]');
   assert(await p.isHidden('#offline'), 'recarregar não conta como reabrir');
+  await ctx.close();
+
+  // o celular pediu a permissão de novo: um toque no passo 2 resolve
+  ({ ctx, p, r } = await abrir(true));
+  assert(await p.isDisabled('#tocar'));
+  await p.click('#liberar');
+  await p.waitForFunction(() => !document.querySelector('#tocar').disabled);
+  assert.equal((await r()).reabrir.aposToque, 'granted');
   await ctx.close();
 
   // com internet, o teste offline não pode passar
