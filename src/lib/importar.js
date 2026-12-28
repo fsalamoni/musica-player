@@ -1,7 +1,7 @@
 /** Encontra as músicas e áudios do aparelho e lê o que está gravado em cada arquivo. */
-import { faixa, lerAcervo, mostrarImportacao, mudarFaixas, porFaixas, porPasta, todasAsFaixas } from './acervo';
-import { gravar, ler, por } from './db';
-import { EXTENSOES, classificar, dadosDoNome } from './organizar';
+import { faixa, lerAcervo, mostrarImportacao, mudarFaixas, perdidaAoTirar, porFaixas, porPasta, todasAsFaixas } from './acervo';
+import { gravar, ler, lerPrefixo, por } from './db';
+import { EXTENSOES, classificar, dadosDoNome, plural } from './organizar';
 
 export const podeLerPastas = () => 'showDirectoryPicker' in window;
 
@@ -84,57 +84,78 @@ async function listar(dir) {
   return { achados, puladas };
 }
 
-/** Junta um lugar novo a uma faixa conhecida, ou cria a faixa. Devolve a faixa nova ou null. */
-async function juntar(blob, nome, local) {
+/** Junta um lugar novo a uma faixa conhecida, ou cria a faixa. `lendo` guarda as que outra leitura paralela já começou. */
+async function juntar(blob, nome, local, lendo = new Map()) {
   const id = await identidade(blob);
-  const existente = faixa(id);
-  if (!existente) {
-    const nova = { ...await lerFaixa(blob, nome, local?.caminho), id, locais: local ? [local] : [] };
-    return nova;
+  if (!faixa(id)) {
+    const gemea = lendo.get(id);
+    if (!gemea) {
+      const leitura = lerFaixa(blob, nome, local?.caminho).then((f) => ({ ...f, id, locais: local ? [local] : [] }));
+      lendo.set(id, leitura);
+      return leitura;
+    }
+    const f = await gemea;
+    if (!faixa(id)) { if (local) f.locais.push(local); return { ...f, repetida: true }; }
   }
-  if (local && !existente.locais?.some((l) => l.pasta === local.pasta && l.caminho === local.caminho)) {
-    await mudarFaixas(id, (f) => ({ locais: [...(f.locais || []), local] }), { local: true });
+  const antes = faixa(id), voltou = antes.semPasta || perdidaAoTirar(antes);
+  if (local) {
+    if (perdidaAoTirar(antes)) await mudarFaixas(id, { removida: false });
+    await mudarFaixas(id, (f) => ({ semPasta: false, locais: [...(f.locais || []).filter((l) => l.pasta !== local.pasta || l.caminho !== local.caminho), local] }), { local: true });
   }
-  // Faixa que veio da nuvem não traz a capa: aproveita a do arquivo.
-  if (!existente.capa) { const { capa } = await lerFaixa(blob, nome); if (capa) await mudarFaixas(id, { capa }, { local: true }); }
-  return { ...faixa(id), repetida: true };
+  // Faixa que veio da nuvem não traz a capa: aproveita a do arquivo. null quer dizer "já olhei e não tem".
+  if (antes.capa === undefined) { const { capa } = await lerFaixa(blob, nome); await mudarFaixas(id, { capa }, { local: true }); }
+  return { ...faixa(id), repetida: true, voltou };
 }
 
-let varrendo = false;
+async function emParalelo(itens, quantos, fazer) {
+  let i = 0;
+  await Promise.all(Array.from({ length: quantos }, async () => { while (i < itens.length) await fazer(itens[i++]); }));
+}
+
+let vez = Promise.resolve();
+/** Uma leitura por vez: quem pede no meio de outra espera, em vez de ser recusado. */
+export const varrerPasta = (pasta, opcoes) => (vez = vez.catch(() => {}).then(() => varrer(pasta, opcoes)));
+
 /**
  * Lê uma pasta já liberada. Só abre os arquivos novos ou alterados; grava em
- * grupos, para o que já foi lido não se perder se o app for fechado no meio.
+ * grupos, para o que já foi lido aparecer logo e não se perder se o app fechar.
+ * `quieta`: leitura automática, que só se mostra quando há novidade.
  */
-export async function varrerPasta(pasta) {
-  if (varrendo) return null;
-  varrendo = true;
-  const r = { novas: 0, falhas: 0, total: 0, sumiram: 0, ids: [] };
+async function varrer(pasta, { quieta = false } = {}) {
+  if (!lerAcervo().pastas.some((p) => p.id === pasta.id)) return null; // tirada enquanto esperava
+  const r = { novas: 0, voltaram: 0, falhas: 0, total: 0, sumiram: 0, ids: [] };
+  const mostrar = (feito, total) => mostrarImportacao({ nome: pasta.nome, pasta: pasta.id, feito, total });
   try {
-    mostrarImportacao({ nome: pasta.nome, feito: 0, total: 0 });
+    if (!quieta) mostrar(0, 0);
     const { achados, puladas } = await listar(pasta.handle);
     r.total = achados.length; r.puladas = puladas;
-    let lote = [], registros = [];
-    const despejar = async () => {
-      await porFaixas(lote); await gravar('arquivos', registros);
-      r.novas += lote.length; r.ids.push(...lote.map((f) => f.id)); lote = []; registros = [];
-    };
-    for (const [i, { caminho, handle }] of achados.entries()) {
+    const conhecidos = await lerPrefixo('arquivos', `${pasta.id}|`), mudados = [];
+    await emParalelo(achados, 16, async ({ caminho, handle }) => {
       try {
-        const chave = `${pasta.id}|${caminho}`, antes = await ler('arquivos', chave);
-        const arq = await handle.getFile();
-        if (antes?.tamanho !== arq.size || antes?.modificado !== arq.lastModified) {
-          if (arq.size > 0) {
-            const f = await juntar(arq, arq.name, { pasta: pasta.id, caminho });
-            const gemea = lote.find((x) => x.id === f.id);
-            if (gemea) gemea.locais.push({ pasta: pasta.id, caminho });
-            else if (!f.repetida) lote.push(f);
-            registros.push([chave, { id: f.id, tamanho: arq.size, modificado: arq.lastModified }]);
-          }
-        }
+        const arq = await handle.getFile(), chave = `${pasta.id}|${caminho}`, antes = conhecidos.get(chave);
+        if (arq.size > 0 && (antes?.tamanho !== arq.size || antes?.modificado !== arq.lastModified)) mudados.push({ arq, caminho, chave });
       } catch { r.falhas++; }
-      if (lote.length >= 25) await despejar();
-      if (i % 5 === 0 || i === achados.length - 1) mostrarImportacao({ nome: pasta.nome, feito: i + 1, total: achados.length });
-    }
+    });
+    let lote = [], registros = [], feito = 0, gravado = Date.now();
+    const lendo = new Map();
+    const despejar = async () => {
+      const faixas = lote, arquivos = registros;
+      lote = []; registros = []; gravado = Date.now();
+      r.novas += faixas.length; r.ids.push(...faixas.map((f) => f.id));
+      await porFaixas(faixas); await gravar('arquivos', arquivos);
+    };
+    if (mudados.length) mostrar(0, mudados.length);
+    // Quatro por vez: mais que isso disputa disco e memória sem ganhar tempo.
+    await emParalelo(mudados, 4, async ({ arq, caminho, chave }) => {
+      try {
+        const f = await juntar(arq, arq.name, { pasta: pasta.id, caminho }, lendo);
+        if (!f.repetida) lote.push(f);
+        if (f.voltou) r.voltaram++;
+        registros.push([chave, { id: f.id, tamanho: arq.size, modificado: arq.lastModified }]);
+      } catch { r.falhas++; }
+      mostrar(++feito, mudados.length);
+      if (lote.length >= 25 || (lote.length && Date.now() - gravado > 1500)) await despejar();
+    });
     await despejar();
     // Arquivo que saiu da pasta deixa de apontar para lá; a faixa fica, com aviso, para não perder playlists.
     if (!puladas) {
@@ -147,7 +168,16 @@ export async function varrerPasta(pasta) {
     await porPasta({ ...pasta, liberada: true, lida: Date.now(), total: achados.length });
     if (lerAcervo().ajustes.manterOffline) await guardarOffline(r.ids);
     return r;
-  } finally { varrendo = false; mostrarImportacao(null); }
+  } finally { mostrarImportacao(null); }
+}
+
+/** O resultado em uma frase, dizendo também onde as faixas foram parar. */
+export function resumo(r) {
+  if (!r) return 'A pasta não pôde ser lida.';
+  const novas = r.ids.map(faixa).filter(Boolean), em = (t) => novas.filter((f) => f.tipo === t).length;
+  const onde = [em('audio') && `${em('audio')} em Áudios`, em('duvida') && `${em('duvida')} em A classificar`].filter(Boolean).join(' e ');
+  const partes = [r.novas && `${plural(r.novas, 'faixa nova', 'faixas novas')}${onde ? ` (${onde})` : ''}`, r.voltaram && `${plural(r.voltaram, 'faixa voltou', 'faixas voltaram')}`].filter(Boolean);
+  return `${partes.length ? partes.join(' e ') : `Nada de novo nos ${plural(r.total, 'arquivo', 'arquivos')} da pasta`}.${r.falhas ? ` ${plural(r.falhas, 'não pôde ser lido', 'não puderam ser lidos')}.` : ''}`;
 }
 
 /** Abre a escolha de pasta do sistema. Devolve null se a pessoa desistir. */
@@ -173,7 +203,7 @@ export async function importarArquivos(arquivos) {
         if (!EXTENSOES.test(arq.name) && !arq.type.startsWith('audio/')) throw new Error('não é áudio');
         const f = await juntar(arq, arq.name, null);
         await por('audios', f.id, new Blob([await arq.arrayBuffer()], { type: arq.type }));
-        if (f.repetida) await mudarFaixas(f.id, { offline: true, removida: false });
+        if (f.repetida) await mudarFaixas(f.id, { offline: true, removida: false, semPasta: false });
         else { await porFaixas([{ ...f, offline: true }]); r.novas++; r.ids.push(f.id); }
       } catch (e) { if (e.name === 'QuotaExceededError') throw e; r.falhas++; }
     }

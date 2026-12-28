@@ -23,6 +23,13 @@ export const ler = (loja, chave) => pedido(atual.transaction(loja).objectStore(l
 export const lerTudo = (loja) => pedido(atual.transaction(loja).objectStore(loja).getAll());
 export const chaves = (loja) => pedido(atual.transaction(loja).objectStore(loja).getAllKeys());
 
+/** Tudo o que começa com o prefixo, de uma vez: chave -> valor. */
+export async function lerPrefixo(loja, prefixo) {
+  const s = atual.transaction(loja).objectStore(loja), faixa = IDBKeyRange.bound(prefixo, `${prefixo}\uffff`);
+  const [ids, valores] = await Promise.all([pedido(s.getAllKeys(faixa)), pedido(s.getAll(faixa))]);
+  return new Map(ids.map((k, i) => [k, valores[i]]));
+}
+
 /** Grava vários pares [chave, valor] de uma vez; valor undefined apaga. */
 export function gravar(loja, pares, db = atual) {
   const t = db.transaction(loja, 'readwrite');

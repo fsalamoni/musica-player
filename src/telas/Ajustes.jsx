@@ -3,7 +3,7 @@ import { ChevronRight, FolderOpen } from 'lucide-react';
 import { apagarDeVez, devolverAoAcervo, esquecerPasta, lerAcervo, liberarPastas, mudarAjustes, mudarFaixas, removerDoAcervo, useAcervo } from '../lib/acervo';
 import { apagarBanco } from '../lib/db';
 import { abrirDrive, desconectarDrive, desfazer, driveAberto, escolherNoDrive, executar, organizacoes, planejar, trazerDoDrive } from '../lib/drive';
-import { guardarOffline, podeLerPastas, tirarOffline, varrerPasta } from '../lib/importar';
+import { guardarOffline, podeLerPastas, resumo, tirarOffline, varrerPasta } from '../lib/importar';
 import { excluirMinhaConta, registrarErro, sair, textoDoErro, useConta } from '../lib/nuvem';
 import { espaco, plural, repetidas } from '../lib/organizar';
 import { parar } from '../lib/player';
@@ -45,10 +45,10 @@ export default function Ajustes() {
 
       <Secao titulo="Suas músicas">
         {pastas.map((p) => (
-          <div key={p.id} className="linha-ajuste"><span className="min-w-0"><span className="block font-medium">{p.nome}</span><span className="sub block">{p.liberada ? plural(p.total || 0, 'arquivo', 'arquivos') : 'O celular fechou o acesso'}</span></span>
-            {p.liberada ? <button className="bt leve" disabled={!!importando} onClick={async () => { const r = await varrerPasta(p).catch(() => null); avisar(r ? (r.novas ? `${plural(r.novas, 'faixa nova', 'faixas novas')}.` : 'Nada de novo na pasta.') : 'A pasta não pôde ser lida.'); }}>Atualizar</button>
+          <div key={p.id} className="linha-ajuste"><span className="min-w-0"><span className="block font-medium">{p.nome}</span><span className="sub block">{importando?.pasta === p.id ? (importando.total ? `Lendo ${importando.feito} de ${importando.total}` : 'Procurando músicas novas') : p.liberada ? plural(p.total || 0, 'arquivo', 'arquivos') : 'O aparelho fechou o acesso'}</span></span>
+            {p.liberada ? <button className="bt leve" disabled={!!importando} onClick={async () => { avisar(resumo(await varrerPasta(p).catch(() => null))); }}>{importando?.pasta === p.id ? 'Atualizando' : 'Atualizar'}</button>
               : <button className="bt" onClick={() => liberarPastas([p.id])}>Liberar</button>}
-            <button className="bt leve" onClick={() => { if (window.confirm(`Deixar de ler a pasta ${p.nome}? O que está guardado no app ou no Drive continua.`)) esquecerPasta(p.id); }}>Tirar</button></div>
+            <button className="bt leve" disabled={!!importando} onClick={() => { if (window.confirm(`Deixar de ler a pasta ${p.nome}? As faixas que só existem nela saem da tela e voltam se você escolher a pasta de novo.`)) esquecerPasta(p.id); }}>Tirar</button></div>
         ))}
         <div className="flex flex-wrap gap-2 py-3">{podeLerPastas() && <button className="bt" onClick={abrirPasta}><FolderOpen size={20} />Escolher pasta</button>}<BotaoArquivos /></div>
         {conta.fase === 'dentro' && conta.config.recursos.drive && <Ir href={link('ajustes', 'drive')} titulo="Google Drive" texto="Trazer, enviar e organizar em pastas" />}

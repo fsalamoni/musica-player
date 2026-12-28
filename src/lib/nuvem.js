@@ -7,7 +7,7 @@
  * (FirebaseAuthContext.jsx) e os estados de conta, do Sigo e do pickleball.
  */
 import { useSyncExternalStore } from 'react';
-import { faixa, lerAcervo, porFaixas, porListas, registrarNuvem, todasAsFaixas, todasAsListas } from './acervo';
+import { consertarRemovidas, faixa, lerAcervo, porFaixas, porListas, registrarNuvem, todasAsFaixas, todasAsListas } from './acervo';
 
 const CONFIG = { modo: 'convite', recursos: { drive: true, ia: true }, aviso: '' };
 // fase: carregando | semNuvem | fora | pendente | bloqueado | dentro
@@ -193,6 +193,7 @@ export function sincronizar() {
       if (lerAcervo().dono !== uid) return;
       for (const d of mudadas) {
         await porFaixas(juntarRecebidas(d.faixas, faixa), { daNuvem: true });
+        await consertarRemovidas();
         const listas = new Map(todasAsListas().map((l) => [l.id, l]));
         await porListas(juntarRecebidas(d.listas, (id) => listas.get(id)), { daNuvem: true });
       }

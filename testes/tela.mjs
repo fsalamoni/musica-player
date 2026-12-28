@@ -125,6 +125,32 @@ try {
     assert.equal(await p.getByRole('button', { name: /^Manter/ }).count(), 2);
     await foto('11-repetidas');
   });
+  await passo('música nova na pasta aparece; tirar e recolocar a pasta traz tudo de volta', async () => {
+    const por = (nome, de) => p.evaluate(async ([nome, de]) => {
+      const m = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('Musicas')).getDirectoryHandle('Music');
+      const b = new Uint8Array(await (await (await (await m.getDirectoryHandle('Djavan')).getFileHandle(de)).getFile()).arrayBuffer());
+      b[b.length >> 1] ^= 255;
+      const w = await (await m.getFileHandle(nome, { create: true })).createWritable(); await w.write(b); await w.close();
+    }, [nome, de]);
+    await p.goto('http://localhost:4199/#/ajustes');
+    await por('Djavan - Nova.mp3', 'sina.mp3');
+    await p.getByRole('button', { name: 'Atualizar' }).click();
+    await p.getByText('1 faixa nova.').waitFor();
+    await p.goto('http://localhost:4199/#/');
+    const antes = [await contar('Músicas'), await contar('Áudios')];
+    assert.deepEqual(antes, [6, 1]);
+    p.once('dialog', (d) => d.accept());
+    await p.goto('http://localhost:4199/#/ajustes');
+    await p.getByRole('button', { name: 'Tirar' }).click();
+    await p.getByRole('button', { name: 'Atualizar' }).waitFor({ state: 'detached' });
+    await p.getByRole('button', { name: 'Escolher pasta' }).click();
+    await p.getByText(/faixas voltaram/).waitFor();
+    assert.deepEqual([await contar('Músicas'), await contar('Áudios')], antes);
+    // Volta ao app depois de copiar arquivos: lê sozinho.
+    await por('Djavan - Outra.mp3', '03 oceano.mp3');
+    await p.evaluate(() => { const d = Date.now; Date.now = () => d() + 20000; window.dispatchEvent(new Event('focus')); });
+    await p.waitForFunction(() => document.querySelector('[role=tab] sup')?.textContent === '7');
+  });
   await passo('reabre com a pasta fechada: explica, libera no toque e volta a fila', async () => {
     await p.waitForTimeout(500);
     await p.evaluate(() => localStorage.setItem('teste-fechada', '1'));
@@ -143,7 +169,7 @@ try {
     await p.evaluate(() => localStorage.setItem('teste-fechada', '1'));
     await ctx.setOffline(true);
     await p.reload();
-    await p.locator('.faixa', { hasText: 'Oceano' }).locator('.corpo').click();
+    await p.locator('.faixa', { hasText: 'Oceano', has: p.getByLabel('Guardada no app') }).locator('.corpo').click();
     await tocando();
     assert.equal(await p.evaluate(() => window.pediu), undefined);
     await ctx.setOffline(false);

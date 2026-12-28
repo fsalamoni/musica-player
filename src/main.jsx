@@ -2,7 +2,7 @@ import { StrictMode, lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Library, ListMusic, Search, Settings2 } from 'lucide-react';
 import './estilo.css';
-import { abrirAcervo, lerAcervo, liberarPastas, useAcervo } from './lib/acervo';
+import { abrirAcervo, consertarRemovidas, lerAcervo, liberarPastas, useAcervo } from './lib/acervo';
 import { mudarDono, temAcervo } from './lib/db';
 import { varrerPasta } from './lib/importar';
 import { entrar, iniciarNuvem, registrarErro, sair, sincronizar, textoDoErro, useConta } from './lib/nuvem';
@@ -20,9 +20,11 @@ const Admin = lazy(() => import('./telas/Admin'));
 
 const Marca = ({ lado = 28 }) => <img src="./icone.svg" width={lado} height={lado} alt="" />;
 
+let ultimaLeitura = 0;
 async function atualizarPastas() {
+  ultimaLeitura = Date.now();
   let novas = 0;
-  for (const p of lerAcervo().pastas.filter((x) => x.liberada)) novas += (await varrerPasta(p).catch(() => null))?.novas || 0;
+  for (const p of lerAcervo().pastas.filter((x) => x.liberada)) novas += (await varrerPasta(p, { quieta: true }).catch(() => null))?.novas || 0;
   if (novas) avisar(`${plural(novas, 'faixa nova', 'faixas novas')} na sua pasta.`);
   if (lerAcervo().ajustes.ia) ligarIa();
 }
@@ -76,6 +78,7 @@ function App() {
     let vivo = true;
     const abrir = async () => {
       await abrirAcervo(dono);
+      await consertarRemovidas();
       await restaurarFila();
       if (!vivo) return;
       if (uid) sincronizar();
@@ -167,6 +170,9 @@ function Avisos({ conta }) {
   );
 }
 
+// Quem copia músicas para a pasta e volta ao app já as encontra, sem procurar o botão.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && lerAcervo().pronto && Date.now() - ultimaLeitura > 15000) atualizarPastas(); });
+addEventListener('focus', () => { if (lerAcervo().pronto && Date.now() - ultimaLeitura > 15000) atualizarPastas(); });
 addEventListener('error', (e) => registrarErro(`tela ${e.filename?.split('/').at(-1) || ''}:${e.lineno}`, e.error));
 addEventListener('unhandledrejection', (e) => registrarErro('promessa', e.reason));
 iniciarPwa();

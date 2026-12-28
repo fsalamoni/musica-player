@@ -19,9 +19,17 @@ export const lerAcervo = () => estado;
 export const faixa = (id) => mapa.get(id);
 export const registrarNuvem = (f) => { aoMudar = f; };
 
+/** `semPasta`: a pasta dela foi tirada neste aparelho. Some daqui, volta com a pasta, e os outros aparelhos nem ficam sabendo. */
+export const viva = (f) => !!f && !f.removida && (!f.semPasta || !!f.driveId || !!f.offline);
+// Até esta hora, tirar uma pasta marcava as faixas dela como removidas, e recolocar a pasta não as trazia de volta.
+const CONSERTO = Date.UTC(2026, 11, 28, 22, 45);
+export const perdidaAoTirar = (f) => !!f.removida && (f.u || 0) < CONSERTO;
+/** Traz de volta quem ficou escondido por isso e tem arquivo em uma pasta deste aparelho. */
+export const consertarRemovidas = () => mudarFaixas([...mapa.values()].filter((f) => perdidaAoTirar(f) && f.locais?.length).map((f) => f.id), { removida: false });
+
 function refazerFaixas() {
   const vivas = [], removidas = [];
-  for (const f of mapa.values()) (f.removida ? removidas : vivas).push(f);
+  for (const f of mapa.values()) if (f.removida) removidas.push(f); else if (viva(f)) vivas.push(f);
   return { faixas: vivas, removidas };
 }
 const refazerListas = () => ({ listas: [...mapaListas.values()].filter((l) => !l.removida).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) });
@@ -98,7 +106,7 @@ export async function apagarDeVez(ids) {
   await gravar('audios', ids.map((id) => [id, undefined]));
   await mudarFaixas(ids, { offline: false }, { local: true });
 }
-export const devolverAoAcervo = (ids) => mudarFaixas(ids, { removida: false });
+export const devolverAoAcervo = (ids) => mudarFaixas(ids, { removida: false, semPasta: false });
 
 export function mudarAjustes(parte) {
   const ajustes = { ...estado.ajustes, ...parte };
@@ -130,7 +138,6 @@ export async function esquecerPasta(id) {
   emitir({ pastas: estado.pastas.filter((p) => p.id !== id) });
   const presas = todasAsFaixas().filter((f) => f.locais?.some((l) => l.pasta === id));
   const semLugar = (f) => !f.offline && !f.driveId && !f.locais.some((l) => l.pasta !== id);
-  await mudarFaixas(presas.map((f) => f.id), (f) => ({ locais: f.locais.filter((l) => l.pasta !== id) }), { local: true });
-  await removerDoAcervo(presas.filter(semLugar).map((f) => f.id));
+  await mudarFaixas(presas.map((f) => f.id), (f) => ({ semPasta: semLugar(f), locais: f.locais.filter((l) => l.pasta !== id) }), { local: true });
   await gravar('arquivos', (await chaves('arquivos')).filter((k) => k.startsWith(`${id}|`)).map((k) => [k, undefined]));
 }

@@ -1,6 +1,6 @@
 /** O player: fila, troca de faixa, tela bloqueada, velocidade e timer. */
 import { useSyncExternalStore } from 'react';
-import { faixa, lerAcervo, liberarPastas, mudarFaixas } from './acervo';
+import { faixa, lerAcervo, liberarPastas, mudarFaixas, viva } from './acervo';
 import { ler, por } from './db';
 import { arquivoDaPasta } from './importar';
 
@@ -59,7 +59,7 @@ function largarPronta() { if (pronta && pronta.url !== url) URL.revokeObjectURL(
 
 async function carregar(pos, { tocar = true, toque = false, seguidas = 0, sentido = 1 } = {}) {
   const f = faixa(estado.fila[pos]);
-  if (!f || f.removida) { if (estado.fila[pos + sentido] && seguidas < estado.fila.length) return carregar(pos + sentido, { tocar, toque, seguidas: seguidas + 1, sentido }); return parar(); }
+  if (!viva(f)) { if (estado.fila[pos + sentido] && seguidas < estado.fila.length) return carregar(pos + sentido, { tocar, toque, seguidas: seguidas + 1, sentido }); return parar(); }
   const minha = ++vez;
   guardarPosicao();
   emitir({ pos, atual: f.id, carregando: true, erro: null });
@@ -216,7 +216,7 @@ export async function restaurarFila() {
   const { original: antes, ...r } = await ler('kv', 'fila') || {}; // ler antes: parar() grava a fila vazia
   parar();
   if (!r.fila?.length) return emitirTempo();
-  const existe = (id) => faixa(id) && !faixa(id).removida;
+  const existe = (id) => viva(faixa(id));
   const atual = r.fila[r.pos], fila = r.fila.filter(existe);
   original = (antes || fila).filter(existe);
   const pos = Math.max(0, fila.indexOf(atual));

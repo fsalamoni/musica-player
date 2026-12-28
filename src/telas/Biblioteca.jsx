@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDownUp, CheckCheck, FolderOpen, HardDriveDownload, ListPlus, Mic, Music, Play, Shuffle, Trash2, X } from 'lucide-react';
 import { mudarAjustes, useAcervo } from '../lib/acervo';
-import { escolherPasta, importarArquivos, podeLerPastas } from '../lib/importar';
+import { escolherPasta, importarArquivos, podeLerPastas, resumo } from '../lib/importar';
 import { lerConta, registrarErro, useConta } from '../lib/nuvem';
 import { ORDENS, agrupar, buscar, filtrarOrdenar, plural } from '../lib/organizar';
 import { tocar, usePlayer } from '../lib/player';
@@ -16,7 +16,7 @@ export async function abrirPasta() {
     const r = await escolherPasta();
     if (!r) return;
     if (!r.total) return avisar('Não achei músicas nem áudios nessa pasta. Escolha outra.');
-    avisar(`${plural(r.novas, 'faixa nova', 'faixas novas')} de ${plural(r.total, 'arquivo', 'arquivos')}.${r.falhas ? ` ${plural(r.falhas, 'não pôde ser lido', 'não puderam ser lidos')}.` : ''}`);
+    avisar(resumo(r));
     ir('');
   } catch (e) { registrarErro('pasta', e); avisar('O celular não deixou abrir essa pasta. Escolha outra, ou selecione os arquivos.'); }
 }

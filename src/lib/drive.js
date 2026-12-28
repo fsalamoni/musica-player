@@ -111,7 +111,7 @@ export async function trazerDoDrive(docs) {
       try {
         const blob = await baixarDoDrive(d.id);
         const id = await identidade(blob), existente = faixa(id);
-        if (existente) await mudarFaixas(id, { removida: false, ...(existente.driveId ? {} : { driveId: d.id }) });
+        if (existente) await mudarFaixas(id, { removida: false, semPasta: false, ...(existente.driveId ? {} : { driveId: d.id }) });
         else { await porFaixas([{ ...await lerFaixa(blob, d.name), id, driveId: d.id }]); r.novas++; }
         if (lerAcervo().ajustes.guardarDoDrive && !existente?.offline) {
           await por('audios', id, blob);
