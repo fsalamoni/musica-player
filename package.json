@@ -1,0 +1,33 @@
+{
+  "name": "musica-player",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run src",
+    "test:regras": "firebase emulators:exec --only firestore --project demo-player \"vitest run testes/regras.test.js\"",
+    "test:tela": "node testes/tela.mjs",
+    "test:conta": "EMAIL_ADMIN=dono@x.com node ferramentas/preparar.mjs && VITE_EMULADOR=1 vite build --outDir /tmp/dist-emulador --emptyOutDir --logLevel error && firebase emulators:exec --config firebase.publicar.json --only auth,firestore --project demo-player \"node testes/conta.mjs\""
+  },
+  "dependencies": {
+    "@fontsource-variable/gabarito": "^6.0.0",
+    "@mediapipe/tasks-audio": "^1.5.0",
+    "firebase": "^13.5.1",
+    "lucide-react": "^1.96.0",
+    "music-metadata": "^13.10.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Meu Player</title>
+    <meta name="description" content="Suas músicas e áudios organizados, também sem internet." />
+    <meta name="theme-color" content="#14342b" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <link rel="icon" href="./icone.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icone-192.png" />
+    <script>
+      // Antes de pintar a tela, para o tema escolhido não piscar.
+      document.documentElement.dataset.tema = localStorage.getItem('tema') || 'sistema';
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
