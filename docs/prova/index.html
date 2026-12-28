@@ -239,7 +239,7 @@ function mostrar() {
     const ok = b.trocas >= 2 && b.seg >= 40;
     diz('s3', ok ? `Passou: tocou ${Math.round(b.seg)} s com a tela bloqueada e trocou de música ${b.trocas} vezes.`
       : `Até agora: ${Math.round(b.seg)} s e ${b.trocas} trocas com a tela bloqueada. Precisa de 40 s e 2 trocas.`, ok ? 'ok' : '');
-  } else if (fila.length < 2) diz('s3', 'Primeiro escolha as músicas no passo 2.', 'fraco');
+  } else if (fila.length < 2) diz('s3', fila.length ? 'Só achei 1 música. Escolha no passo 2 uma pasta com 3 ou mais para liberar o botão.' : 'O botão abaixo libera quando houver músicas no passo 2.', 'fraco');
   if (r.guardar) diz('s4', `Guardadas: ${r.guardar.faixas} músicas (${r.guardar.mb} MB). Falta testar sem internet no passo 5.`, 'ok');
   else if (!fila.length) diz('s4', 'Primeiro escolha as músicas no passo 2.', 'fraco');
   const p = r.reabrir;
