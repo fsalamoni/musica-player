@@ -11,5 +11,7 @@ if (!/^[^\s@'"\\]+@[^\s@'"\\]+\.[^\s@'"\\]+$/.test(email)) {
 writeFileSync('firestore.publicar.rules', readFileSync('firestore.rules', 'utf8').replaceAll('EMAIL_DO_ADMIN', email));
 const config = JSON.parse(readFileSync('firebase.json', 'utf8'));
 config.firestore.rules = 'firestore.publicar.rules';
+// Liga o login com Google; o e-mail aparece como contato na tela de permissão.
+config.auth = { providers: { googleSignIn: { oAuthBrandDisplayName: 'Meu Player', supportEmail: email } } };
 writeFileSync('firebase.publicar.json', JSON.stringify(config, null, 2));
 console.log('Pronto: firebase.publicar.json');

@@ -43,10 +43,10 @@ O repositório é público, então o e-mail do administrador entra só na hora d
 ```bash
 npm ci && npm run build
 EMAIL_ADMIN=voce@exemplo.com node ferramentas/preparar.mjs
-firebase deploy --config firebase.publicar.json --project SEU_PROJETO --only firestore,hosting
+firebase deploy --config firebase.publicar.json --project SEU_PROJETO --only auth,firestore,hosting
 ```
 
-No projeto do Firebase, ligue o login com Google. Para o Google Drive, ative também as APIs "Google Drive API" e "Google Picker API". A primeira pessoa que entrar com o e-mail do administrador vira administradora.
+Esse comando também liga o login com Google. Para o Google Drive, ative também as APIs "Google Drive API" e "Google Picker API". A primeira pessoa que entrar com o e-mail do administrador vira administradora.
 
 A configuração do Firebase é lida do próprio Hosting (`/__/firebase/init.json`), por isso não há chaves no código.
 
