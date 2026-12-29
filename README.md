@@ -5,6 +5,8 @@ Aplicativo para organizar e ouvir as músicas e os áudios do seu celular e do s
 - Lê uma pasta do aparelho e separa músicas de áudios (gravações, mensagens de voz). O que ficar em dúvida vai para "A classificar", e a sua escolha sempre vale mais.
 - Organiza por artista, álbum, gênero e pasta, com busca, filtros, favoritas, playlists e aviso de repetidas.
 - Guarda faixas dentro do app para ouvir sem internet.
+- Passa músicas direto de um aparelho para outro da mesma conta, com o app aberto nos dois.
+- Do celular, manda o computador aberto enviar as músicas dele ao Drive.
 - Analisa o som no próprio aparelho (modelo YAMNet) para separar voz de música, sugerir estilos e achar músicas parecidas. Nenhum som sai do aparelho.
 - Traz e organiza músicas no Google Drive da pessoa, com prévia antes e opção de desfazer depois.
 - Contas com login do Google. O acervo de cada pessoa é separado do das outras. O administrador aprova, convida e bloqueia contas, mas não vê o acervo de ninguém.
@@ -20,7 +22,7 @@ React, Vite e Tailwind, com Firebase (login, Firestore e Hosting) no plano gratu
 | `testes` | Regras de segurança, telas e contas |
 | `ferramentas` | Ícones e preparação da publicação |
 
-Os arquivos de áudio ficam no aparelho ou no Drive da pessoa e nunca passam pelo Firebase. O banco guarda só nomes, playlists e favoritas, para o acervo aparecer em outro aparelho.
+Os arquivos de áudio ficam no aparelho ou no Drive da pessoa e nunca passam pelo Firebase. Entre dois aparelhos da mesma conta, eles vão direto por WebRTC, e o banco guarda por instantes só o pedido e a resposta da ligação. Sem servidor de repasse (TURN), a ligação pode falhar entre redes diferentes. O banco guarda só nomes, playlists e favoritas, para o acervo aparecer em outro aparelho.
 
 ## Rodar
 

@@ -1,5 +1,5 @@
 /** Encontra as músicas e áudios do aparelho e lê o que está gravado em cada arquivo. */
-import { faixa, lerAcervo, mostrarImportacao, mudarFaixas, perdidaAoTirar, porFaixas, porPasta, todasAsFaixas } from './acervo';
+import { emOutroAparelho, faixa, lerAcervo, mostrarImportacao, mudarFaixas, perdidaAoTirar, porFaixas, porPasta, todasAsFaixas } from './acervo';
 import { gravar, ler, lerPrefixo, por } from './db';
 import { EXTENSOES, classificar, dadosDoNome, plural } from './organizar';
 
@@ -85,7 +85,7 @@ async function listar(dir) {
 }
 
 /** Junta um lugar novo a uma faixa conhecida, ou cria a faixa. `lendo` guarda as que outra leitura paralela já começou. */
-async function juntar(blob, nome, local, lendo = new Map()) {
+export async function juntar(blob, nome, local, lendo = new Map()) {
   const id = await identidade(blob);
   if (!faixa(id)) {
     const gemea = lendo.get(id);
@@ -228,9 +228,10 @@ export async function arquivoDaPasta(f) {
   return null;
 }
 
-/** Copia para dentro do app o que estiver na pasta ou no Drive. */
+/** Copia para dentro do app o que estiver na pasta, no Drive ou em outro aparelho aberto da pessoa. */
 export async function guardarOffline(ids) {
-  const alvo = ids.map(faixa).filter((f) => f && !f.offline && !f.removida);
+  const faltam = ids.map(faixa).filter((f) => f && !f.offline && !f.removida);
+  const alvo = faltam.filter((f) => !emOutroAparelho(f)), longe = faltam.filter(emOutroAparelho);
   let feitas = 0, falhas = 0;
   await navigator.storage?.persist?.();
   try {
@@ -246,7 +247,11 @@ export async function guardarOffline(ids) {
       } catch (e) { if (e.name === 'QuotaExceededError') throw Object.assign(new Error('Acabou o espaço do aparelho para o app.'), { name: e.name }); falhas++; }
     }
   } finally { mostrarImportacao(null); }
-  return { feitas, falhas };
+  if (!longe.length) return { feitas, falhas };
+  try {
+    const r = await (await import('./ponte')).buscar(longe.map((f) => f.id));
+    return { ...r, feitas: feitas + r.feitas, falhas: falhas + r.falhas };
+  } catch (e) { return { feitas, falhas: falhas + longe.length, aviso: e.message }; }
 }
 
 export async function tirarOffline(ids) {

@@ -1,8 +1,9 @@
 /** Menu de uma faixa, ações em grupo, edição e escolha de playlist. Uma folha por vez, aberta de qualquer tela. */
 import { useState, useSyncExternalStore } from 'react';
 import { AudioLines, Disc3, Heart, HardDriveDownload, ListEnd, ListPlus, ListX, Mic, Music, Pencil, Plus, Trash2 } from 'lucide-react';
-import { criarLista, devolverAoAcervo, lerAcervo, mudarFaixas, mudarLista, porNaLista, removerDoAcervo, useAcervo } from './lib/acervo';
+import { criarLista, devolverAoAcervo, emOutroAparelho, lerAcervo, mudarFaixas, mudarLista, porNaLista, removerDoAcervo, useAcervo } from './lib/acervo';
 import { guardarCapa, guardarOffline, tirarOffline } from './lib/importar';
+import { useConta } from './lib/nuvem';
 import { espaco, parecidas, plural, tempo } from './lib/organizar';
 import { tocar, tocarDepois } from './lib/player';
 import { Capa, Folha, avisar } from './pecas';
@@ -19,11 +20,27 @@ export function FolhaAberta() {
 }
 
 const n = (ids) => plural(ids.length, 'faixa', 'faixas');
+/** Devolve quantas ficaram prontas. */
 export async function guardar(ids) {
   try {
     const r = await guardarOffline(ids);
-    avisar(r.falhas ? `${plural(r.feitas, 'guardada', 'guardadas')}. ${plural(r.falhas, 'não pôde ser lida', 'não puderam ser lidas')}: libere a pasta ou entre no Drive.` : `${plural(r.feitas, 'faixa pronta', 'faixas prontas')} para ouvir sem internet.`);
-  } catch (e) { avisar(e.message); }
+    const prontas = `${plural(r.feitas, 'faixa pronta', 'faixas prontas')} para ouvir sem internet.`;
+    if (r.aviso) avisar(r.feitas ? `${prontas} ${r.aviso}` : r.aviso);
+    else avisar(r.falhas ? `${prontas} ${plural(r.falhas, 'não pôde ser lida', 'não puderam ser lidas')}.` : prontas);
+    return r.feitas;
+  } catch (e) { avisar(e.message); return 0; }
+}
+/** Aparece quando há músicas da conta que só existem em outro aparelho. */
+export function EmOutroAparelho({ enviar }) {
+  const { faixas, importando } = useAcervo(), { fase } = useConta();
+  const longe = faixas.filter(emOutroAparelho);
+  if (!longe.length || fase !== 'dentro') return null;
+  return (
+    <div className="faixa-aviso"><div><p className="font-semibold">{plural(longe.length, 'faixa está', 'faixas estão')} só em outro aparelho seu</p>
+      <p className="sub">Abra o app no aparelho que tem as músicas, com esta mesma conta, e deixe a janela aberta. {enviar && 'Você pode mandar que ele envie tudo ao Drive, de qualquer lugar. '}Para trazer as músicas para cá, deixe os dois no mesmo Wi-Fi.</p></div>
+      {enviar && <button className="bt" disabled={!!importando} onClick={enviar}>Enviar de lá para o Drive</button>}
+      <button className={enviar ? 'bt leve' : 'bt'} disabled={!!importando} onClick={() => guardar(longe.map((f) => f.id))}>Trazer para cá ({espaco(longe.reduce((s, f) => s + f.tamanho, 0))})</button></div>
+  );
 }
 export async function mudarTipo(ids, tipo) {
   const antes = lerAcervo().faixas.filter((f) => ids.includes(f.id)).map(({ id, tipo: t, tipoFixo, motivo }) => ({ id, tipo: t, tipoFixo, motivo }));

@@ -27,6 +27,9 @@ export const perdidaAoTirar = (f) => !!f.removida && (f.u || 0) < CONSERTO;
 /** Traz de volta quem ficou escondido por isso e tem arquivo em uma pasta deste aparelho. */
 export const consertarRemovidas = () => mudarFaixas([...mapa.values()].filter((f) => perdidaAoTirar(f) && f.locais?.length).map((f) => f.id), { removida: false });
 
+/** O arquivo não está na pasta, nem guardado aqui, nem no Drive: só outro aparelho da pessoa tem. */
+export const emOutroAparelho = (f) => !f.offline && !f.locais?.length && !f.driveId;
+
 function refazerFaixas() {
   const vivas = [], removidas = [];
   for (const f of mapa.values()) if (f.removida) removidas.push(f); else if (viva(f)) vivas.push(f);

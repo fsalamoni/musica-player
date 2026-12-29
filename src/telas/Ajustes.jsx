@@ -3,12 +3,13 @@ import { ChevronRight, FolderOpen } from 'lucide-react';
 import { apagarDeVez, devolverAoAcervo, esquecerPasta, lerAcervo, liberarPastas, mudarAjustes, mudarFaixas, removerDoAcervo, useAcervo } from '../lib/acervo';
 import { apagarBanco } from '../lib/db';
 import { abrirDrive, desconectarDrive, desfazer, driveAberto, escolherNoDrive, executar, organizacoes, planejar, trazerDoDrive } from '../lib/drive';
-import { guardarOffline, podeLerPastas, resumo, tirarOffline, varrerPasta } from '../lib/importar';
+import { podeLerPastas, resumo, tirarOffline, varrerPasta } from '../lib/importar';
 import { excluirMinhaConta, registrarErro, sair, textoDoErro, useConta } from '../lib/nuvem';
 import { espaco, plural, repetidas } from '../lib/organizar';
 import { parar } from '../lib/player';
 import { ehIphone, instalar, usePwa } from '../lib/pwa';
 import { Chave, Confirmar, LinhaFaixa, Topo, Vazio, avisar, link } from '../pecas';
+import { EmOutroAparelho, guardar } from '../acoes';
 import { BotaoArquivos, CartaoIa, abrirPasta, ligarIa } from './Biblioteca';
 
 const Ir = ({ href, titulo, texto }) => <a className="linha-ajuste" href={href}><span><span className="block font-medium">{titulo}</span>{texto && <span className="sub block">{texto}</span>}</span><ChevronRight size={20} /></a>;
@@ -57,11 +58,12 @@ export default function Ajustes() {
       </Secao>
 
       <Secao titulo="Ouvir sem internet">
+        <EmOutroAparelho />
         <p className="sub py-2">{plural(guardadas.length, 'faixa guardada', 'faixas guardadas')}, {espaco(guardadas.reduce((s, f) => s + f.tamanho, 0))}.{uso?.quota ? ` Ainda cabem ${espaco(uso.quota - uso.usage)}.` : ''}</p>
         <Chave titulo="Guardar tudo automaticamente" texto="Copia as faixas novas para dentro do app. Elas tocam mesmo se o celular fechar o acesso à pasta." checked={ajustes.manterOffline} onChange={(e) => mudarAjustes({ manterOffline: e.target.checked })} />
         <Chave titulo="Guardar o que eu ouvir do Drive" texto="Na segunda vez, a faixa não gasta internet." checked={ajustes.guardarDoDrive} onChange={(e) => mudarAjustes({ guardarDoDrive: e.target.checked })} />
         <div className="flex flex-wrap gap-2 py-3">
-          <button className="bt leve" disabled={guardadas.length === faixas.length || !!importando} onClick={async () => { try { const r = await guardarOffline(faixas.map((f) => f.id)); avisar(`${plural(r.feitas, 'faixa guardada', 'faixas guardadas')}.${r.falhas ? ` ${r.falhas} não puderam ser lidas.` : ''}`); } catch (e) { avisar(e.message); } }}>Guardar tudo agora ({espaco(faixas.filter((f) => !f.offline).reduce((s, f) => s + f.tamanho, 0))})</button>
+          <button className="bt leve" disabled={guardadas.length === faixas.length || !!importando} onClick={() => guardar(faixas.map((f) => f.id))}>Guardar tudo agora ({espaco(faixas.filter((f) => !f.offline).reduce((s, f) => s + f.tamanho, 0))})</button>
           {guardadas.length > 0 && <button className="bt leve" onClick={async () => { const n = await tirarOffline(guardadas.map((f) => f.id)); avisar(n < guardadas.length ? `${n} liberadas. As outras só existem no app e foram mantidas.` : 'Espaço liberado. Os originais continuam no lugar.'); }}>Liberar espaço</button>}
         </div>
       </Secao>
@@ -116,11 +118,20 @@ export function TelaDrive() {
           await abrirDrive();
           const p = plano;
           setPlano(null);
-          const r = await executar(p);
+          const aqui = p.filter((x) => !x.longe), longe = p.filter((x) => x.longe);
+          const r = aqui.length ? await executar(aqui) : { feitos: 0, falhas: 0 };
+          if (longe.length && !r.parou) {
+            try {
+              const l = await (await import('../lib/ponte')).mandarAoDrive(longe.map((x) => x.id));
+              r.feitos += l.feito; r.falhas += l.falhas;
+              if (l.aviso) r.parou = { name: 'ErroDrive', message: l.aviso };
+            } catch (e) { r.parou = { name: 'ErroDrive', message: e.message }; }
+          }
           avisar(r.parou ? `${mensagem(r.parou)} ${plural(r.feitos, 'arquivo ficou pronto', 'arquivos ficaram prontos')}.` : `${plural(r.feitos, 'arquivo organizado', 'arquivos organizados')} no Drive.${r.falhas ? ` ${plural(r.falhas, 'falhou', 'falharam')}.` : ''}`);
         })} /> : (
         <>
           <p className="sub max-w-prose mb-5">O app só enxerga os arquivos que ele mesmo criou e os que você marcar. O resto do seu Drive continua fechado para ele. {noDrive > 0 && `${plural(noDrive, 'faixa do acervo está', 'faixas do acervo estão')} no Drive.`}</p>
+          <EmOutroAparelho enviar={() => setPlano(planejar(faixas).filter((p) => p.longe))} />
           <div className="grid gap-3 max-w-md">
             <button className="bt" disabled={!!importando} onClick={trazer}>Trazer músicas do Drive</button>
             <button className="bt leve" disabled={!!importando || !faixas.length} onClick={() => setPlano(planejar(faixas, { enviar }))}>Organizar no Drive</button>
@@ -137,12 +148,12 @@ export function TelaDrive() {
   );
 }
 function Previa({ plano, total, enviar, mudarEnviar, aoAprovar, aoFechar }) {
-  const envios = plano.filter((p) => p.acao === 'enviar').length, mudancas = plano.length - envios;
+  const longe = plano.filter((p) => p.longe).length, envios = plano.filter((p) => p.acao === 'enviar').length, mudancas = plano.length - envios;
   return (
     <>
       <h2 className="mb-1">Prévia: nada mudou ainda</h2>
-      <p className="sub mb-3 max-w-prose">{plano.length ? [envios && `${plural(envios, 'arquivo será enviado', 'arquivos serão enviados')} (${espaco(total)})`, mudancas && `${plural(mudancas, 'arquivo do Drive vai mudar', 'arquivos do Drive vão mudar')} de pasta ou de nome`].filter(Boolean).join(' e ') + '. Se o Google não deixar mover um arquivo, o app faz uma cópia e não mexe no original. Nada é apagado.' : 'Tudo já está no lugar certo.'}</p>
-      <Chave titulo="Enviar também as faixas que estão só neste aparelho" checked={enviar} onChange={(e) => mudarEnviar(e.target.checked)} />
+      <p className="sub mb-3 max-w-prose">{plano.length ? [envios && `${plural(envios, 'arquivo será enviado', 'arquivos serão enviados')} (${espaco(total)})`, mudancas && `${plural(mudancas, 'arquivo do Drive vai mudar', 'arquivos do Drive vão mudar')} de pasta ou de nome`].filter(Boolean).join(' e ') + '. Se o Google não deixar mover um arquivo, o app faz uma cópia e não mexe no original. Nada é apagado.' + (longe ? ` ${plural(longe, 'faixa sairá', 'faixas sairão')} do outro aparelho, que precisa estar com o app aberto.` : '') : 'Tudo já está no lugar certo.'}</p>
+      <Chave titulo="Enviar também as faixas que ainda não estão no Drive" checked={enviar} onChange={(e) => mudarEnviar(e.target.checked)} />
       <div className="flex flex-wrap gap-2 my-4">{plano.length > 0 && <button className="bt" onClick={aoAprovar}>Aprovar e organizar</button>}<button className="bt leve" onClick={aoFechar}>Voltar sem mudar nada</button></div>
       <ul>{plano.slice(0, 200).map((p) => <li key={p.id} className="py-2.5 border-b" style={{ borderColor: 'var(--linha)' }}><span className="sub block">{p.de}</span><span className="block font-medium">Meu Player/{p.para}</span></li>)}</ul>
       {plano.length > 200 && <p className="sub mt-3">E mais {plural(plano.length - 200, 'arquivo', 'arquivos')}.</p>}
@@ -199,6 +210,8 @@ export const Privacidade = () => (
     <p>Nome, e-mail, data de cadastro e da última visita, quantidade e tamanho total das faixas. Para o acervo aparecer em outro aparelho, também ficam os nomes das faixas, artistas, playlists, favoritas e quantas vezes cada uma tocou. O painel do administrador mostra as contas e os totais, e não abre nomes de músicas nem playlists. Os dados ficam no Firebase, serviço do Google.</p>
     <h2>Google Drive</h2>
     <p>O app pede a permissão mais restrita do Google: só alcança arquivos que ele criou ou que você marcou. Ele usa esse acesso para tocar, enviar e organizar suas faixas, sempre a seu pedido, e não o usa para anúncios nem para treinar inteligência artificial. O acesso dura uma hora e você pode desconectar quando quiser.</p>
+    <h2>Entre os seus aparelhos</h2>
+    <p>Quando você traz músicas de um aparelho para outro, elas vão direto, cifradas, e só entre aparelhos da mesma conta. Quando você manda um aparelho enviar músicas ao Drive, ele recebe a sua autorização cifrada, usa só para esse envio e a perde em até uma hora. O servidor apenas apresenta um ao outro, e um serviço do Google ajuda a encontrar o caminho na rede.</p>
     <h2>Análise do som</h2>
     <p>O reconhecimento de música, voz e estilo roda dentro do aparelho. Nenhum som é enviado.</p>
     <h2>Erros técnicos</h2>

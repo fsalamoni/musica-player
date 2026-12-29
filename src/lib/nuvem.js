@@ -199,9 +199,39 @@ export function sincronizar() {
       }
     }).catch((e) => registrarErro('receber', e));
   }, (e) => registrarErro('receber', e)));
+  largar.push(ouvirPedidos(uid));
   window.addEventListener('online', agendar);
   largar.push(() => window.removeEventListener('online', agendar));
   agendar();
+}
+
+/* ---------- apresentar dois aparelhos da mesma conta (ponte.js) ---------- */
+const APARELHO = globalThis.localStorage?.aparelho || crypto.randomUUID();
+if (globalThis.localStorage) localStorage.aparelho = APARELHO;
+const ponte = (quem = APARELHO) => F.doc(db, 'users', estado.usuario.uid, 'ponte', quem);
+export const novoPedido = () => `${APARELHO}-${Date.now()}`; // ordem longa: não pode se misturar com a seguinte
+export const publicarPedido = (dados, quem) => F.setDoc(ponte(quem), { ...dados, resposta: null, quando: F.serverTimestamp() });
+export const mudarPedido = (quem, dados) => F.updateDoc(ponte(quem), { ...dados, quando: F.serverTimestamp() });
+export const seguirPedido = (f, quem) => F.onSnapshot(ponte(quem), (d) => f(d.data()), () => {});
+export const apagarPedido = (quem) => F.deleteDoc(ponte(quem));
+/** Só o primeiro que responder fica com o pedido. */
+export const responderPedido = (quem, oferta, resposta) => F.runTransaction(db, async (t) => {
+  const d = (await t.get(ponte(quem))).data();
+  if (!d || d.resposta || d.oferta !== oferta) return false;
+  t.update(ponte(quem), { resposta });
+  return true;
+});
+function ouvirPedidos(uid) {
+  const vistos = new Set();
+  return F.onSnapshot(F.collection(db, 'users', uid, 'ponte'), (s) => s.docChanges().forEach(({ type, doc }) => {
+    const d = doc.data();
+    if (type === 'removed' || !d.quando) return;
+    // Pedido esquecido por um aparelho que fechou no meio: sai do banco. A folga cobre relógios desacertados.
+    if (Math.abs(Date.now() - d.quando.toMillis()) > 10 * 6e4) { F.deleteDoc(doc.ref).catch(() => {}); return; }
+    if (doc.id.startsWith(APARELHO) || d.resposta || vistos.has(d.oferta)) return;
+    vistos.add(d.oferta);
+    import('./ponte').then((p) => p.atender(doc.id, d));
+  }), () => {});
 }
 
 /* ---------- erros para o suporte: nunca levam nome de música ---------- */
@@ -220,6 +250,8 @@ export async function excluirMinhaConta() {
   await A.reauthenticateWithPopup(auth.currentUser, provedor);
   largar.forEach((f) => f()); largar = [];
   registrarNuvem(() => {});
+  const pedidos = await F.getDocs(F.collection(db, 'users', uid, 'ponte')).catch(() => ({ docs: [] })); // conta sem liberação não tem nenhum
+  await Promise.all(pedidos.docs.map((d) => F.deleteDoc(d.ref)));
   await apagarDados(uid);
   localStorage.removeItem(`conta:${uid}`);
   await A.deleteUser(auth.currentUser);

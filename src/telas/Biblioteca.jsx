@@ -81,7 +81,7 @@ export function CartaoIa({ faixas }) {
   if (a) return (
     <div className="faixa-aviso"><div>
       <p className="font-semibold mb-2">{a.total ? `Ouvindo os arquivos: ${a.feito} de ${a.total}` : 'Preparando a análise'}</p>
-      <div className="barra-anda"><i style={{ width: `${a.total ? (a.feito / a.total) * 100 : 4}%` }} /></div>
+      <div className="barra-anda"><i style={{ transform: `scaleX(${a.total ? a.feito / a.total : 0.04})` }} /></div>
       <p className="sub mt-2">Deixe o app aberto. Pode continuar usando.</p></div></div>
   );
   return (

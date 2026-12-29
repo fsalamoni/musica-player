@@ -97,7 +97,7 @@
   .faixa-aviso.forte .bt { background: var(--polpa); color: var(--semente); }
   .faixa-aviso.forte .sub { color: #c3d8cf; }
   .barra-anda { height: 6px; border-radius: 6px; background: var(--linha); overflow: hidden; }
-  .barra-anda > i { display: block; height: 100%; background: var(--casca); transition: width .2s; }
+  .barra-anda > i { display: block; height: 100%; background: var(--casca); transform-origin: left; transition: transform .2s; }
 
   .linha-ajuste { display: flex; align-items: center; gap: 1rem; width: 100%; min-height: 3.75rem; padding: .7rem 0; border-bottom: 1px solid var(--linha); text-align: left; }
   .linha-ajuste > :first-child { flex: 1; min-width: 0; }

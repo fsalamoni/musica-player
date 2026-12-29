@@ -36,6 +36,17 @@ it('cada pessoa lê e grava só o próprio acervo', async () => {
   await nega(getDoc(doc(amb.unauthenticatedContext().firestore(), 'users/ana/dados/f0')));
 });
 
+it('só a própria pessoa liga dois aparelhos dela', async () => {
+  const pedido = { ids: ['a0'], oferta: 'x', resposta: null, quando: serverTimestamp() };
+  await deixa(setDoc(doc(como('ana'), 'users/ana/ponte/celular'), pedido));
+  await deixa(updateDoc(doc(como('ana'), 'users/ana/ponte/celular'), { resposta: 'y' }));
+  await nega(getDoc(doc(como('bia'), 'users/ana/ponte/celular')));
+  await nega(setDoc(doc(como('bia'), 'users/ana/ponte/pc'), pedido));
+  await nega(updateDoc(doc(como('dono'), 'users/ana/ponte/celular'), { resposta: 'z' }));
+  await nega(getDocs(collection(como('dono'), 'users/ana/ponte')));
+  await nega(setDoc(doc(como('ana'), 'users/ana/ponte/celular'), { ...pedido, outro: 1 }));
+});
+
 it('o admin cuida das contas, mas não lê o acervo', async () => {
   await deixa(getDocs(collection(como('dono'), 'users')));
   await nega(getDoc(doc(como('dono'), 'users/ana/dados/f0')));

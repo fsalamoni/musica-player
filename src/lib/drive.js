@@ -3,7 +3,7 @@
  * marcou na tela do Google (drive.file). Nada muda sem prévia aprovada, e cada
  * organização pode ser desfeita. Os arquivos vão direto do Drive para o aparelho.
  */
-import { faixa, lerAcervo, mostrarImportacao, mudarFaixas, porFaixas } from './acervo';
+import { emOutroAparelho, faixa, lerAcervo, mostrarImportacao, mudarFaixas, porFaixas } from './acervo';
 import { ler, por } from './db';
 import { arquivoDaPasta, identidade, lerFaixa } from './importar';
 import { autorizarDrive, chaveDoGoogle, lerConta } from './nuvem';
@@ -24,6 +24,9 @@ export async function abrirDrive() {
   sessionStorage.setItem('drive', JSON.stringify(acesso));
   return token;
 }
+/** Outro aparelho da mesma pessoa emprestou o acesso dele. Fica só na memória. */
+export const emprestimo = async () => { await abrirDrive(); return JSON.stringify({ token: acesso.token, ate: acesso.ate }); };
+export const usarEmprestimo = (texto) => { acesso = { ...JSON.parse(texto), uid: lerConta().usuario.uid }; };
 export async function desconectarDrive() {
   if (driveAberto()) await fetch(`https://oauth2.googleapis.com/revoke?token=${acesso.token}`, { method: 'POST' }).catch(() => {});
   acesso = null;
@@ -138,7 +141,7 @@ export function planejar(faixas, { enviar = true } = {}) {
   for (const f of faixas) {
     const para = lugarDe(f);
     if (f.driveId) { if (f.driveLugar !== para) plano.push({ id: f.id, acao: 'mover', de: f.driveLugar || f.nome, para }); }
-    else if (enviar && (f.offline || f.locais?.length)) plano.push({ id: f.id, acao: 'enviar', de: f.nome, para, tamanho: f.tamanho });
+    else if (enviar) plano.push({ id: f.id, acao: 'enviar', de: f.nome, para, tamanho: f.tamanho, longe: emOutroAparelho(f) }); // longe: quem envia é o outro aparelho
   }
   return plano;
 }
@@ -172,9 +175,9 @@ async function moverArquivo(f, pai, nome) {
   }
 }
 
-const FATAIS = ['DriveFechado', 'DriveCheio', 'DriveDesligado', 'SemInternet'];
+const FATAIS = ['DriveFechado', 'DriveCheio', 'DriveDesligado', 'SemInternet', 'Parado'];
 /** Executa o plano aprovado. Para no primeiro problema geral, guardando o que já foi feito para poder desfazer. */
-export async function executar(plano) {
+export async function executar(plano, aoAndar) {
   const feitos = [];
   let falhas = 0, parou = null;
   try {
@@ -182,6 +185,7 @@ export async function executar(plano) {
       mostrarImportacao({ nome: 'Google Drive', enviando: true, feito: i, total: plano.length });
       const f = faixa(p.id);
       try {
+        await aoAndar?.(i);
         const partes = p.para.split('/'), nome = partes.pop(), pai = await pastaNoDrive(partes);
         let passo;
         if (p.acao === 'enviar') {

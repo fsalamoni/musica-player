@@ -46,7 +46,7 @@ async function obter(f, comToque) {
 const MENSAGENS = {
   PastaFechada: { texto: 'O celular fechou o acesso à pasta de músicas.', acao: 'liberar' },
   NotAllowedError: { texto: 'Toque em tocar para continuar.', acao: null },
-  OutroAparelho: { texto: 'O arquivo desta faixa está em outro aparelho seu. Escolha a pasta aqui também ou envie para o Drive.', acao: null },
+  OutroAparelho: { texto: 'O arquivo desta faixa está em outro aparelho seu.', acao: 'buscar' },
   NotFoundError: { texto: 'Este arquivo não está mais na pasta.', acao: null },
   DriveFechado: { texto: 'É preciso entrar de novo no Google Drive.', acao: 'drive' },
   SemInternet: { texto: 'Esta faixa está só no Drive e o aparelho está sem internet.', acao: null },

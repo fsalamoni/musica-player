@@ -160,8 +160,8 @@ function Avisos({ conta }) {
       {erro && erro.acao !== 'liberar' && <AvisoDoPlayer className="faixa-aviso forte" />}
       {importando && (
         <div className="faixa-aviso" role="status"><div>
-          <p className="font-semibold mb-2">{importando.total ? `${importando.guardando ? 'Guardando' : importando.enviando ? 'Trabalhando em' : 'Lendo'} ${importando.nome}: ${importando.feito} de ${importando.total}` : `Procurando em ${importando.nome}`}</p>
-          <div className="barra-anda"><i style={{ width: `${importando.total ? (importando.feito / importando.total) * 100 : 3}%` }} /></div></div></div>
+          <p className="font-semibold mb-2">{importando.total ? `${importando.guardando ? 'Guardando' : importando.enviando ? 'Trabalhando em' : importando.trazendo ? 'Trazendo' : 'Lendo'} ${importando.nome}: ${importando.feito} de ${importando.total}` : `Procurando em ${importando.nome}`}</p>
+          <div className="barra-anda"><i style={{ transform: `scaleX(${importando.total ? importando.feito / importando.total : 0.03})` }} /></div>{importando.nota && <p className="sub mt-2">{importando.nota}</p>}</div>{importando.parar && <button className="bt leve" onClick={importando.parar}>Parar</button>}</div>
       )}
       {pwa.atualizar && <div className="faixa-aviso"><p>Há uma versão nova do app.</p><button className="bt" onClick={pwa.atualizar}>Atualizar agora</button></div>}
       {conta.erroSinc && <div className="faixa-aviso"><p>As últimas mudanças ainda não chegaram à sua conta. {conta.erroSinc} Elas estão guardadas neste aparelho.</p></div>}

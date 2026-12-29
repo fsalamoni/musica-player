@@ -8,7 +8,7 @@ const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const SONS = process.env.SONS || '/tmp/sons', FOTOS = process.env.FOTOS || '/tmp/fotos', URL_APP = 'http://localhost:4198/';
 mkdirSync(FOTOS, { recursive: true });
 const servidor = await preview({ preview: { port: 4198 }, build: { outDir: '/tmp/dist-emulador' } });
-const nav = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const nav = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
 const erros = [], paginas = {};
 const passo = async (nome, f) => { await f(); console.log('ok', nome); };
 
@@ -32,7 +32,7 @@ const ate = async (f, o, ms = 15000) => { const fim = Date.now() + ms; for (;;) 
 
 // Um Google Drive de mentira, com as mesmas chamadas que o app faz.
 function driveFalso(ctx, som) {
-  const arq = new Map([['d1', { id: 'd1', name: 'velha.mp3', parents: ['raiz'], corpo: som }]]);
+  const arq = new Map(som ? [['d1', { id: 'd1', name: 'velha.mp3', parents: ['raiz'], corpo: som }]] : []);
   let n = 0, pendente = null;
   const json = (r, o, extra = {}) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'Location', ...extra }, body: JSON.stringify(o) });
   ctx.route('https://www.googleapis.com/**', async (r) => {
@@ -119,6 +119,38 @@ try {
     await ana2.locator('.faixa', { hasText: 'Oceano' }).locator('.corpo').click();
     await ana2.locator('.faixa-aviso').first().waitFor();
     await ana2.foto('24-outro-aparelho');
+    // Do celular, puxa do aparelho aberto que tem os arquivos.
+    await ana2.locator('main').getByRole('button', { name: 'Trazer para cá', exact: true }).click();
+    await ana2.locator('.mini').getByRole('button', { name: 'Pausar' }).waitFor({ timeout: 20000 });
+    await ana2.locator('.faixa', { hasText: 'Oceano' }).getByLabel('Guardada no app').waitFor();
+    assert.equal(await ana2.locator('.faixa').getByLabel('Guardada no app').count(), 1);
+    await ana2.locator('.mini').getByRole('button', { name: 'Pausar' }).click();
+    await ana2.ir('/ajustes/drive');
+    await ana2.getByText('1 faixa está só em outro aparelho seu').waitFor();
+    await ana2.foto('28-ponte');
+    // Do celular, manda o outro aparelho enviar ao Drive. Só o celular entrou no Drive.
+    const nuvem = driveFalso(ana.context());
+    await ana2.evaluate(() => { const uid = Object.keys(localStorage).find((k) => k.startsWith('conta:')).slice(6); sessionStorage.setItem('drive', JSON.stringify({ token: 'teste', uid, ate: Date.now() + 3e6 })); });
+    await ana2.reload();
+    await ana2.getByRole('button', { name: 'Enviar de lá para o Drive' }).click();
+    await ana2.getByText(/1 faixa sairá do outro aparelho/).waitFor();
+    await ana2.foto('29-de-la');
+    await ana2.getByRole('button', { name: 'Aprovar e organizar' }).click();
+    await ana2.getByText('1 arquivo organizado no Drive.').waitFor({ timeout: 20000 });
+    assert.equal(nuvem.caminhos().length, 1);
+    await ana2.getByText('só em outro aparelho').waitFor({ state: 'detached' });
+    assert.equal(await ana.evaluate(() => sessionStorage.getItem('drive')), null);
+    await ana.ir('/ajustes/drive');
+    await ana.getByRole('button', { name: 'Desfazer' }).waitFor();
+    await ana.getByRole('button', { name: 'Desfazer' }).click();
+    await ate(async () => nuvem.caminhos().length === 0, 'desfazer o envio pedido');
+    await ana2.getByText('1 faixa está só em outro aparelho seu').waitFor();
+    await ana.context().unrouteAll();
+    await ana.ir('/');
+    await ana2.getByRole('button', { name: /^Trazer para cá/ }).click();
+    await ana2.getByText('só em outro aparelho').waitFor({ state: 'detached', timeout: 20000 });
+    await ana2.getByRole('button', { name: 'Organizar no Drive' }).click();
+    await ana2.getByText(/2 arquivos serão enviados/).waitFor();
     await ana2.ir('/playlists');
     await ana2.getByRole('button', { name: 'Nova' }).click();
     await ana2.getByLabel('Nome').fill('Praia');

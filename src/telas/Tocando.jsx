@@ -4,14 +4,14 @@ import { faixa as acharFaixa, liberarPastas, mudarFaixas, useAcervo } from '../l
 import { plural, tempo } from '../lib/organizar';
 import { alternar, anterior, audio, dormirEm, irAoTempo, irPara, mudarAleatorio, mudarFila, mudarRepetir, mudarVelocidade, proxima, useInstante, usePlayer } from '../lib/player';
 import { useOnda } from '../lib/som';
-import { abrirFolha } from '../acoes';
+import { abrirFolha, guardar } from '../acoes';
 import { Capa, Folha, LinhaFaixa, avisar, link, voltar } from '../pecas';
 
 /** O que fazer com cada problema: sempre um texto e, quando dá, um botão que resolve. */
 export function AvisoDoPlayer({ className = 'erro-tocando' }) {
   const { erro } = usePlayer();
   if (!erro) return null;
-  const resolver = { liberar: ['Liberar a pasta', async () => { if (await liberarPastas()) alternar(); else avisar('O acesso não foi liberado. Toque em permitir na janela do celular.'); }], drive: ['Entrar no Drive', async () => { try { await (await import('../lib/drive')).abrirDrive(); alternar(); } catch { avisar('Não foi possível entrar no Drive.'); } }] }[erro.acao];
+  const resolver = { buscar: ['Trazer para cá', async () => { if (await guardar([erro.id])) alternar(); }], liberar: ['Liberar a pasta', async () => { if (await liberarPastas()) alternar(); else avisar('O acesso não foi liberado. Toque em permitir na janela do celular.'); }], drive: ['Entrar no Drive', async () => { try { await (await import('../lib/drive')).abrirDrive(); alternar(); } catch { avisar('Não foi possível entrar no Drive.'); } }] }[erro.acao];
   return <div className={className} role="alert"><span className="flex-1">{erro.texto}</span>{resolver && <button className="bt" onClick={resolver[1]}>{resolver[0]}</button>}</div>;
 }
 

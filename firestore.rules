@@ -72,6 +72,19 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['faixas', 'listas']);
         allow delete: if (entrou() && request.auth.uid == uid) || admin();
       }
+
+      // Apresenta dois aparelhos da mesma pessoa. Só ela lê e grava; some quando termina.
+      match /ponte/{aparelho} {
+        allow read, delete: if ativo(uid);
+        allow create, update: if ativo(uid)
+          && request.resource.data.keys().hasOnly(['tipo', 'ids', 'oferta', 'resposta', 'acesso', 'andamento', 'quando'])
+          && request.resource.data.ids is list && request.resource.data.ids.size() <= 5000
+          && texto(request.resource.data.get('tipo', ''), 10)
+          && (request.resource.data.get('acesso', null) == null || texto(request.resource.data.acesso, 20000))
+          && texto(request.resource.data.get('andamento', ''), 1000)
+          && texto(request.resource.data.oferta, 20000)
+          && (request.resource.data.resposta == null || texto(request.resource.data.resposta, 20000));
+      }
     }
 
     match /historico/{id} {
