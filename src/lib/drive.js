@@ -6,7 +6,7 @@
 import { emOutroAparelho, faixa, lerAcervo, mostrarImportacao, mudarFaixas, porFaixas } from './acervo';
 import { ler, por } from './db';
 import { arquivoDaPasta, identidade, lerFaixa } from './importar';
-import { autorizarDrive, chaveDoGoogle, lerConta } from './nuvem';
+import { VEZ_VENCE, autorizarDrive, chaveDoGoogle, lerConta, pegarVez, soltarVez } from './nuvem';
 import { destinoNoDrive, normalizar } from './organizar';
 
 const API = 'https://www.googleapis.com/drive/v3/files';
@@ -162,11 +162,15 @@ async function enviarArquivo(f, blob, pai, nome) {
   return (await fim.json()).id;
 }
 
+/** A mesma faixa pode já ter sido enviada por outro aparelho sem este saber. */
+const jaNoDrive = async (id) => (await chamar(API, { params: { q: `appProperties has { key='mp' and value='${id}' } and trashed = false`, orderBy: 'createdTime', fields: 'files(id)', pageSize: '1' } })).files[0]?.id;
+
 async function moverArquivo(f, pai, nome) {
-  const antes = await chamar(`${API}/${f.driveId}`, { params: { fields: 'name,parents' } });
+  const antes = await chamar(`${API}/${f.driveId}`, { params: { fields: 'name,parents' } }), pais = antes.parents || [];
+  const troca = { ...(pais.includes(pai) ? {} : { addParents: pai }), removeParents: pais.filter((p) => p !== pai).join(','), fields: 'id' };
   try {
-    await chamar(`${API}/${f.driveId}`, { metodo: 'PATCH', params: { addParents: pai, removeParents: (antes.parents || []).join(','), fields: 'id' }, corpo: { name: nome, appProperties: { mp: f.id } } });
-    return { acao: 'mover', driveId: f.driveId, pais: antes.parents || [], nome: antes.name };
+    await chamar(`${API}/${f.driveId}`, { metodo: 'PATCH', params: troca, corpo: { name: nome, appProperties: { mp: f.id } } });
+    return { acao: 'mover', driveId: f.driveId, pais, nome: antes.name };
   } catch (e) {
     // O Google pode negar a mudança de lugar de um arquivo escolhido: copia e deixa o original intacto.
     if (e.status !== 403) throw e;
@@ -178,6 +182,12 @@ async function moverArquivo(f, pai, nome) {
 const FATAIS = ['DriveFechado', 'DriveCheio', 'DriveDesligado', 'SemInternet', 'Parado'];
 /** Executa o plano aprovado. Para no primeiro problema geral, guardando o que já foi feito para poder desfazer. */
 export async function executar(plano, aoAndar) {
+  const dono = crypto.randomUUID();
+  if (!await pegarVez(dono)) throw erro('Ocupado', 'Já há um envio ao Drive em andamento. Se o app foi fechado no meio dele, tente de novo em 5 minutos.');
+  const manter = setInterval(() => pegarVez(dono).catch(() => {}), VEZ_VENCE / 5);
+  try { return await seguirPlano(plano, aoAndar); } finally { clearInterval(manter); soltarVez().catch(() => {}); }
+}
+async function seguirPlano(plano, aoAndar) {
   const feitos = [];
   let falhas = 0, parou = null;
   try {
@@ -186,9 +196,12 @@ export async function executar(plano, aoAndar) {
       const f = faixa(p.id);
       try {
         await aoAndar?.(i);
+        if (p.acao === 'enviar' && f.driveId) continue; // chegou lá depois da prévia
         const partes = p.para.split('/'), nome = partes.pop(), pai = await pastaNoDrive(partes);
         let passo;
-        if (p.acao === 'enviar') {
+        const existe = p.acao === 'enviar' && await jaNoDrive(f.id);
+        if (existe) passo = await moverArquivo({ ...f, driveId: existe }, pai, nome);
+        else if (p.acao === 'enviar') {
           const blob = await ler('audios', f.id) || await arquivoDaPasta(f);
           passo = { acao: 'enviar', driveId: await enviarArquivo(f, blob, pai, nome) };
         } else passo = await moverArquivo(f, pai, nome);
@@ -226,3 +239,26 @@ export async function desfazer(quando) {
 }
 /** Nunca apaga de vez: a lixeira do Drive guarda por 30 dias. */
 export const paraLixeira = (driveId) => chamar(`${API}/${driveId}`, { metodo: 'PATCH', params: { fields: 'id' }, corpo: { trashed: true } });
+
+/** Cópias da mesma faixa que o app enviou mais de uma vez. Fica a que o acervo usa, ou a mais antiga; só sobra quem tem conteúdo idêntico. */
+export async function copiasNoDrive() {
+  const grupos = new Map();
+  let pageToken;
+  do {
+    const r = await chamar(API, { params: { q: `trashed = false and mimeType != '${PASTA}'`, orderBy: 'createdTime', pageSize: '1000', fields: 'nextPageToken,files(id,name,size,md5Checksum,appProperties)', ...(pageToken && { pageToken }) } });
+    for (const a of r.files) if (a.appProperties?.mp && a.md5Checksum) grupos.set(a.appProperties.mp, [...(grupos.get(a.appProperties.mp) || []), a]);
+    pageToken = r.nextPageToken;
+  } while (pageToken);
+  return [...grupos].flatMap(([id, g]) => {
+    const fica = g.find((a) => a.id === faixa(id)?.driveId) || g[0];
+    return g.filter((a) => a !== fica && a.md5Checksum === fica.md5Checksum);
+  });
+}
+export async function tirarCopias(copias) {
+  try {
+    for (const [i, a] of copias.entries()) {
+      mostrarImportacao({ nome: 'cópias repetidas no Drive', enviando: true, feito: i, total: copias.length });
+      await paraLixeira(a.id);
+    }
+  } finally { mostrarImportacao(null); }
+}

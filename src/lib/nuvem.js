@@ -221,6 +221,15 @@ export const responderPedido = (quem, oferta, resposta) => F.runTransaction(db, 
   t.update(ponte(quem), { resposta });
   return true;
 });
+/** Um envio ao Drive por vez em toda a conta, seja qual for o aparelho ou a janela. A vez vence sozinha se o app fechar no meio. */
+export const VEZ_VENCE = 5 * 6e4;
+export const pegarVez = (dono) => F.runTransaction(db, async (t) => {
+  const d = (await t.get(ponte('vez'))).data();
+  if (d && d.oferta !== dono && Date.now() - d.quando.toMillis() < VEZ_VENCE) return false;
+  t.set(ponte('vez'), { ids: [], oferta: dono, resposta: 'vez', quando: F.serverTimestamp() });
+  return true;
+});
+export const soltarVez = () => F.deleteDoc(ponte('vez'));
 function ouvirPedidos(uid) {
   const vistos = new Set();
   return F.onSnapshot(F.collection(db, 'users', uid, 'ponte'), (s) => s.docChanges().forEach(({ type, doc }) => {

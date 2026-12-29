@@ -45,7 +45,10 @@ function driveFalso(ctx, som) {
     }
     const id = u.pathname.split('/files/')[1]?.split('/')[0];
     if (!id && m === 'GET') {
-      const s = u.searchParams.get('q'), nome = s.match(/name = '(.*?)'/)[1], pai = s.match(/'([^']+)' in parents/)?.[1];
+      const s = u.searchParams.get('q'), mp = s.match(/value='(.*?)'/)?.[1];
+      if (s.includes('mimeType !=')) return json(r, { files: [...arq.values()].filter((a) => !a.mimeType && !a.trashed).map((a) => ({ id: a.id, name: a.name, size: '1', md5Checksum: a.appProperties?.mp, appProperties: a.appProperties })) });
+      if (mp && mp !== 'raiz') return json(r, { files: [...arq.values()].filter((a) => !a.trashed && a.appProperties?.mp === mp).map((a) => ({ id: a.id })) });
+      const nome = s.match(/name = '(.*?)'/)[1], pai = s.match(/'([^']+)' in parents/)?.[1];
       return json(r, { files: [...arq.values()].filter((a) => a.name === nome && a.mimeType && (!pai || a.parents?.includes(pai))).map((a) => ({ id: a.id })) });
     }
     if (!id) { const novo = `n${++n}`; arq.set(novo, { id: novo, ...corpo() }); return json(r, { id: novo }); }
@@ -63,7 +66,7 @@ function driveFalso(ctx, som) {
     let cb;
     window.google = { picker: { DocsView: function () { return enc; }, PickerBuilder: function () { return enc; }, ViewId: {}, DocsViewMode: {}, Feature: {}, Action: { PICKED: 'picked', CANCEL: 'cancel' } } };` }));
   const caminho = (a) => { const pai = arq.get(a.parents?.[0]); return (pai ? `${caminho(pai)}/` : '') + a.name; };
-  return { caminhos: () => [...arq.values()].filter((a) => !a.mimeType && !a.trashed).map(caminho).sort() };
+  return { copiar: (nome) => { const a = [...arq.values()].find((x) => x.name === nome); arq.set('copia', { ...a, id: 'copia' }); }, caminhos: () => [...arq.values()].filter((a) => !a.mimeType && !a.trashed).map(caminho).sort() };
 }
 
 try {
@@ -135,7 +138,8 @@ try {
     await ana2.getByRole('button', { name: 'Enviar de lá para o Drive' }).click();
     await ana2.getByText(/1 faixa sairá do outro aparelho/).waitFor();
     await ana2.foto('29-de-la');
-    await ana2.getByRole('button', { name: 'Aprovar e organizar' }).click();
+    // Dois toques seguidos: era assim que tudo podia subir em dobro.
+    await ana2.getByRole('button', { name: 'Aprovar e organizar' }).evaluate((b) => { b.click(); b.click(); });
     await ana2.getByText('1 arquivo organizado no Drive.').waitFor({ timeout: 20000 });
     assert.equal(nuvem.caminhos().length, 1);
     await ana2.getByText('só em outro aparelho').waitFor({ state: 'detached' });
@@ -145,6 +149,16 @@ try {
     await ana.getByRole('button', { name: 'Desfazer' }).click();
     await ate(async () => nuvem.caminhos().length === 0, 'desfazer o envio pedido');
     await ana2.getByText('1 faixa está só em outro aparelho seu').waitFor();
+    // Dois envios ao mesmo tempo do próprio aparelho: um passa, o outro para.
+    await ana.getByRole('button', { name: 'Organizar no Drive' }).click();
+    await ana.getByRole('button', { name: 'Aprovar e organizar' }).evaluate((b) => { b.click(); b.click(); });
+    await ate(async () => nuvem.caminhos().length === 2, 'enviar uma vez só');
+    await ana.waitForTimeout(1500);
+    assert.equal(nuvem.caminhos().length, 2);
+    // O acervo esqueceu que já enviou: acha no Drive e não envia de novo.
+    await ana.getByRole('button', { name: 'Desfazer' }).click();
+    await ate(async () => nuvem.caminhos().length === 0, 'desfazer o envio dobrado');
+    await ana.waitForTimeout(500);
     await ana.context().unrouteAll();
     await ana.ir('/');
     await ana2.getByRole('button', { name: /^Trazer para cá/ }).click();
@@ -172,6 +186,14 @@ try {
     await ana.getByRole('button', { name: 'Aprovar e organizar' }).click();
     await ate(async () => drive.caminhos().every((c) => c.startsWith('Meu Player/')) && drive.caminhos().length === 3, 'organizar');
     console.log('  ', drive.caminhos());
+    // Cópia repetida: some só a sobra.
+    drive.copiar('Oceano.mp3');
+    assert.equal(drive.caminhos().length, 4);
+    await ana.getByRole('button', { name: 'Procurar cópias repetidas' }).click();
+    await ana.getByText(/1 arquivo repetido/).waitFor();
+    await ana.foto('30-copias');
+    await ana.getByRole('button', { name: 'Mover para a lixeira' }).click();
+    await ate(async () => drive.caminhos().length === 3, 'tirar a cópia');
     await ana.getByRole('button', { name: 'Desfazer' }).click();
     await ate(async () => drive.caminhos().join() === 'velha.mp3', 'desfazer');
   });

@@ -163,10 +163,11 @@ let enviandoAoDrive = false;
 async function atenderDrive(quem, pedido) {
   const ids = new Set((pedido.ids || []).filter((id) => tenhoAqui(faixa(id))));
   if (!ids.size) return;
-  const ocupado = enviandoAoDrive, par = await novoPar();
-  if (!await responderPedido(quem, pedido.oferta, JSON.stringify(ocupado ? { ocupado } : { chave: await publica(par) })) || ocupado) return;
-  enviandoAoDrive = true;
+  const ocupado = enviandoAoDrive;
+  enviandoAoDrive = true; // antes de qualquer espera, para dois pedidos juntos não passarem
   try {
+    const par = await novoPar();
+    if (!await responderPedido(quem, pedido.oferta, JSON.stringify(ocupado ? { ocupado } : { chave: await publica(par) })) || ocupado) return;
     const acesso = await new Promise((ok) => {
       const fim = (v) => { calar(); clearTimeout(prazo); ok(v); };
       const calar = seguirPedido((d) => { if (!d || d.acesso) queueMicrotask(() => fim(d?.acesso)); }, quem);
@@ -180,9 +181,9 @@ async function atenderDrive(quem, pedido) {
     const r = await drive.executar(plano, (feito) => contar({ feito }).catch((e) => {
       // Quem pediu tocou em Parar: o pedido some do banco.
       if (['not-found', 'permission-denied'].includes(e.code)) throw erro('Parado', 'Envio interrompido.');
-    }));
+    })).catch((e) => ({ feitos: 0, falhas: 0, parou: e }));
     await contar({ feito: r.feitos, fim: true, falhas: r.falhas, aviso: r.parou?.message || null }).catch(() => {});
-  } finally { enviandoAoDrive = false; }
+  } finally { if (!ocupado) enviandoAoDrive = false; }
 }
 
 /** Manda o aparelho que tem as faixas enviá-las ao Drive. Depois que ele começa, este pode até ser fechado. */

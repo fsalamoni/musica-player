@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, FolderOpen } from 'lucide-react';
 import { apagarDeVez, devolverAoAcervo, esquecerPasta, lerAcervo, liberarPastas, mudarAjustes, mudarFaixas, removerDoAcervo, useAcervo } from '../lib/acervo';
 import { apagarBanco } from '../lib/db';
-import { abrirDrive, desconectarDrive, desfazer, driveAberto, escolherNoDrive, executar, organizacoes, planejar, trazerDoDrive } from '../lib/drive';
+import { abrirDrive, copiasNoDrive, desconectarDrive, desfazer, driveAberto, escolherNoDrive, executar, organizacoes, planejar, tirarCopias, trazerDoDrive } from '../lib/drive';
 import { podeLerPastas, resumo, tirarOffline, varrerPasta } from '../lib/importar';
 import { excluirMinhaConta, registrarErro, sair, textoDoErro, useConta } from '../lib/nuvem';
 import { espaco, plural, repetidas } from '../lib/organizar';
@@ -95,10 +95,10 @@ export default function Ajustes() {
 }
 
 /* ---------- Google Drive ---------- */
-const mensagem = (e) => (e?.code?.startsWith?.('auth/') ? textoDoErro(e) : ['DriveFechado', 'DriveCheio', 'DriveDesligado', 'SemInternet', 'NotFoundError', 'ErroDrive'].includes(e?.name) ? e.message : 'Não deu certo. Tente de novo.');
+const mensagem = (e) => (e?.code?.startsWith?.('auth/') ? textoDoErro(e) : ['DriveFechado', 'DriveCheio', 'DriveDesligado', 'SemInternet', 'NotFoundError', 'ErroDrive', 'Ocupado'].includes(e?.name) ? e.message : 'Não deu certo. Tente de novo.');
 export function TelaDrive() {
   const { faixas, importando } = useAcervo();
-  const [aberto, setAberto] = useState(driveAberto()), [plano, setPlano] = useState(null), [enviar, setEnviar] = useState(true), [feitas, setFeitas] = useState([]);
+  const [aberto, setAberto] = useState(driveAberto()), [plano, setPlano] = useState(null), [enviar, setEnviar] = useState(true), [feitas, setFeitas] = useState([]), [copias, setCopias] = useState(null);
   useEffect(() => { organizacoes().then(setFeitas); }, [importando]);
   const tentar = (f) => async () => { try { await f(); } catch (e) { registrarErro('drive', e); avisar(mensagem(e)); } finally { setAberto(driveAberto()); } };
   const noDrive = faixas.filter((f) => f.driveId).length;
@@ -135,7 +135,11 @@ export function TelaDrive() {
           <div className="grid gap-3 max-w-md">
             <button className="bt" disabled={!!importando} onClick={trazer}>Trazer músicas do Drive</button>
             <button className="bt leve" disabled={!!importando || !faixas.length} onClick={() => setPlano(planejar(faixas, { enviar }))}>Organizar no Drive</button>
+            <button className="bt leve" disabled={!!importando} onClick={tentar(async () => { await abrirDrive(); const c = await copiasNoDrive(); if (c.length) setCopias(c); else avisar('Nenhuma cópia repetida no Drive.'); })}>Procurar cópias repetidas</button>
           </div>
+          {copias && <Confirmar titulo="Tirar as cópias repetidas?" rotulo="Mover para a lixeira" aoFechar={() => setCopias(null)}
+            texto={`${plural(copias.length, 'arquivo repetido', 'arquivos repetidos')} (${espaco(copias.reduce((s, a) => s + Number(a.size), 0))}). Uma cópia de cada música fica no lugar. As outras vão para a lixeira do Drive, de onde dá para recuperar por 30 dias.`}
+            aoConfirmar={tentar(async () => { await tirarCopias(copias); avisar(`${plural(copias.length, 'cópia foi', 'cópias foram')} para a lixeira do Drive.`); })} />}
           <p className="sub mt-3 max-w-prose">Ao trazer, o Google mostra seus áudios e você marca quais quer. Ao organizar, você vê uma prévia antes de qualquer mudança.</p>
           {feitas.length > 0 && <Secao titulo="Organizações feitas">{feitas.map((o) => (
             <div key={o.quando} className="linha-ajuste"><span><span className="block font-medium">{new Date(o.quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span><span className="sub">{plural(o.feitos.length, 'arquivo', 'arquivos')}</span></span>
