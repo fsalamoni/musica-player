@@ -6,8 +6,9 @@ import { arquivoDaPasta } from './importar';
 
 export const audio = new Audio();
 audio.preload = 'auto';
+audio.volume = +(localStorage.volume ?? 1);
 
-const VAZIO = { fila: [], pos: -1, atual: null, tocando: false, carregando: false, aleatorio: false, repetir: 'nao', velocidade: 1, erro: null, dormir: null };
+const VAZIO = { fila: [], pos: -1, atual: null, tocando: false, carregando: false, aleatorio: false, repetir: 'nao', velocidade: 1, erro: null, dormir: null, trecho: null };
 let estado = VAZIO;
 let instante = { t: 0, d: 0 };
 const ouvintes = new Set(), ouvintesTempo = new Set();
@@ -62,7 +63,7 @@ async function carregar(pos, { tocar = true, toque = false, seguidas = 0, sentid
   if (!viva(f)) { if (estado.fila[pos + sentido] && seguidas < estado.fila.length) return carregar(pos + sentido, { tocar, toque, seguidas: seguidas + 1, sentido }); return parar(); }
   const minha = ++vez;
   guardarPosicao();
-  emitir({ pos, atual: f.id, carregando: true, erro: null });
+  emitir({ pos, atual: f.id, carregando: true, erro: null, trecho: null });
   try {
     // A próxima já fica aberta: com a tela bloqueada, a troca não espera nada.
     const novo = pronta?.id === f.id ? pronta.url : URL.createObjectURL(await obter(f, toque));
@@ -172,6 +173,17 @@ export function mudarRepetir() {
   emitir({ repetir: { nao: 'todas', todas: 'uma', uma: 'nao' }[estado.repetir] });
   lembrarFila(); prepararProxima();
 }
+/** Um toque marca o começo, outro marca o fim e o trecho passa a se repetir; mais um desliga. */
+export function marcarTrecho() {
+  if (!url) return;
+  const { trecho } = estado, t = audio.currentTime;
+  if (!trecho) return emitir({ trecho: { a: t, b: null } });
+  if (trecho.b !== null) return emitir({ trecho: null });
+  if (Math.abs(t - trecho.a) < 1) return; // curto demais para ser de propósito
+  emitir({ trecho: { a: Math.min(t, trecho.a), b: Math.max(t, trecho.a) } });
+  if (t > trecho.a) irAoTempo(trecho.a);
+}
+export function mudarVolume(v) { audio.volume = v; localStorage.volume = v; }
 export function mudarVelocidade(velocidade) {
   emitir({ velocidade });
   audio.playbackRate = audio.defaultPlaybackRate = velocidade;
@@ -243,6 +255,7 @@ if ('mediaSession' in navigator) {
   botao('play', () => alternar());
   botao('pause', () => audio.pause());
   botao('nexttrack', () => proxima(false));
+  botao('stop', () => parar());
   botao('previoustrack', () => anterior());
   botao('seekto', (d) => irAoTempo(d.seekTime));
   botao('seekbackward', (d) => irAoTempo(audio.currentTime - (d.seekOffset || 10)));
@@ -252,6 +265,7 @@ if ('mediaSession' in navigator) {
 audio.addEventListener('play', () => emitir({ tocando: true, erro: null }));
 audio.addEventListener('pause', () => { emitir({ tocando: false }); guardarPosicao(); });
 audio.addEventListener('ended', () => {
+  if (estado.trecho && estado.trecho.b !== null) { irAoTempo(estado.trecho.a); audio.play(); return; }
   const f = faixa(estado.atual);
   if (f?.posicao) mudarFaixas(f.id, { posicao: 0 });
   if (estado.dormir === 'faixa') return emitir({ dormir: null, tocando: false });
@@ -265,6 +279,8 @@ audio.addEventListener('error', () => {
   emitir({ tocando: false, erro: { texto: 'A reprodução parou por um problema no arquivo.', acao: null } });
 });
 audio.addEventListener('timeupdate', () => {
+  const { trecho } = estado;
+  if (trecho && trecho.b !== null && audio.currentTime >= trecho.b) audio.currentTime = trecho.a;
   const passo = audio.currentTime - ultimoT;
   ultimoT = audio.currentTime;
   if (passo > 0 && passo < 2) escutados += passo;

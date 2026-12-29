@@ -61,7 +61,22 @@ try {
   await passo('toca, avança e mostra a onda', async () => {
     await p.locator('.faixa', { hasText: 'Azul da Cor do Mar' }).locator('.corpo').click();
     await tocando();
+    // Cartão: linha do tempo, anterior e parar, que fecha tudo.
+    await p.locator('.mini').getByLabel('Posição na faixa').fill('2');
+    await p.waitForFunction(() => +document.querySelector('.mini input').value >= 2);
+    await foto('03b-cartao');
     await p.locator('.mini .abrir').click();
+    // Repetir trecho: de 1 a 3 segundos, sem nunca passar do fim.
+    const pos = p.locator('.tocando').getByLabel('Posição na faixa');
+    await pos.fill('1');
+    await p.getByRole('button', { name: 'Repetir trecho' }).click();
+    await pos.fill('3');
+    await p.getByRole('button', { name: 'Marcar o fim do trecho' }).click();
+    await foto('04b-trecho');
+    let maior = 0, voltas = 0, antes = 0;
+    for (let i = 0; i < 25; i++) { await p.waitForTimeout(200); const v = +await pos.inputValue(); maior = Math.max(maior, v); if (v < antes) voltas++; antes = v; }
+    assert.ok(maior <= 3 && voltas >= 1, `trecho: chegou a ${maior}, voltou ${voltas}`);
+    await p.getByRole('button', { name: 'Desligar a repetição do trecho' }).click();
     await p.locator('.tocando').getByRole('button', { name: 'Próxima' }).click();
     await p.waitForFunction(() => document.querySelector('.tocando h1')?.textContent === 'Oceano' && document.querySelector('.tocando button[aria-label="Pausar"]'));
     await p.waitForFunction(() => new Set([...document.querySelectorAll('.onda rect')].map((r) => r.getAttribute('height'))).size > 3);
@@ -69,7 +84,7 @@ try {
     await foto('03-tocando');
   });
   await passo('avança sozinha quando a faixa acaba', async () => {
-    await p.getByRole('slider').fill('199');
+    await p.locator('.tocando').getByRole('slider').fill('199');
     await p.waitForFunction(() => document.querySelector('.tocando h1')?.textContent === 'Sina', null, { timeout: 8000 });
     await tocando();
   });
@@ -190,6 +205,9 @@ try {
     await p.setViewportSize({ width: 1280, height: 800 });
     await p.goto('http://localhost:4199/#/'); await p.waitForTimeout(500);
     await foto('13-computador');
+    await p.locator('.mini').getByLabel('Volume').fill('0.4');
+    await p.locator('.mini').getByRole('button', { name: 'Parar e fechar' }).click();
+    await p.locator('.mini').waitFor({ state: 'detached' });
   });
   assert.deepEqual(erros, []);
   console.log('tudo passou');

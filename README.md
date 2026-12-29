@@ -4,6 +4,7 @@ Aplicativo para organizar e ouvir as músicas e os áudios do seu celular e do s
 
 - Lê uma pasta do aparelho e separa músicas de áudios (gravações, mensagens de voz). O que ficar em dúvida vai para "A classificar", e a sua escolha sempre vale mais.
 - Organiza por artista, álbum, gênero e pasta, com busca, filtros, favoritas, playlists e aviso de repetidas.
+- Player com linha do tempo, repetição de faixa, de fila ou de trecho, velocidade e timer.
 - Guarda faixas dentro do app para ouvir sem internet.
 - Passa músicas direto de um aparelho para outro da mesma conta, com o app aberto nos dois.
 - Do celular, manda o computador aberto enviar as músicas dele ao Drive.
