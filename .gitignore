@@ -1,0 +1,10 @@
+node_modules
+dist
+.env*
+.firebase
+*.log
+public/ia/*.js
+public/ia/*.wasm
+# Gerado na publicação, com o e-mail do admin (nunca no repositório público).
+firestore.publicar.rules
+firebase.publicar.json

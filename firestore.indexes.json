@@ -1,0 +1,7 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "dados", "fieldPath": "faixas", "indexes": [] },
+    { "collectionGroup": "dados", "fieldPath": "listas", "indexes": [] }
+  ]
+}

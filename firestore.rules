@@ -1,0 +1,103 @@
+rules_version = '2';
+
+// Quem decide o que cada pessoa pode é este arquivo, não a tela do app.
+// EMAIL_DO_ADMIN é trocado na publicação (ferramentas/preparar.mjs): o repositório é público.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function entrou() { return request.auth != null; }
+    function email() { return request.auth.token.email.lower(); }
+    function emailConfirmado() { return entrou() && request.auth.token.email_verified == true; }
+    function admin() { return entrou() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function modo() {
+      let c = /databases/$(database)/documents/config/app;
+      return exists(c) ? get(c).data.get('modo', 'convite') : 'convite';
+    }
+    function podeEntrar() {
+      return admin() || (emailConfirmado() && (modo() == 'aberto'
+        || exists(/databases/$(database)/documents/convites/$(email()))));
+    }
+    function ativo(uid) {
+      return entrou() && request.auth.uid == uid
+        && get(/databases/$(database)/documents/users/$(uid)).data.status == 'ativo';
+    }
+    function texto(v, max) { return v is string && v.size() <= max; }
+
+    // Só o e-mail definido na publicação vira admin, e só para si. Ninguém mais grava aqui.
+    match /admins/{uid} {
+      allow get: if entrou() && request.auth.uid == uid;
+      allow create: if emailConfirmado() && request.auth.uid == uid && email() == 'EMAIL_DO_ADMIN'
+        && request.resource.data.keys().hasOnly(['desde']);
+    }
+
+    match /config/app {
+      allow get: if true;
+      allow write: if admin();
+    }
+
+    match /convites/{convidado} {
+      allow get: if admin() || (emailConfirmado() && email() == convidado);
+      allow list, create, update, delete: if admin();
+    }
+
+    match /users/{uid} {
+      allow get: if admin() || (entrou() && request.auth.uid == uid);
+      allow list: if admin();
+
+      allow create: if emailConfirmado() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nome', 'email', 'status', 'criado', 'visto'])
+        && request.resource.data.email == email() && texto(request.resource.data.nome, 200)
+        && request.resource.data.criado == request.time && request.resource.data.visto == request.time
+        && (request.resource.data.status == 'pendente' || (request.resource.data.status == 'ativo' && podeEntrar()));
+
+      // A pessoa atualiza a última visita e os totais; só passa de pendente a ativo se tiver convite.
+      allow update: if entrou() && request.auth.uid == uid && resource.data.status != 'bloqueado' && (
+        (resource.data.status == 'ativo' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visto', 'faixas', 'bytes'])
+          && request.resource.data.visto is timestamp
+          && request.resource.data.get('faixas', 0) is number && request.resource.data.get('bytes', 0) is number)
+        || (resource.data.status == 'pendente' && request.resource.data.status == 'ativo' && podeEntrar()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])));
+      // O admin muda a situação da conta, nunca a própria.
+      allow update: if admin() && request.auth.uid != uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'motivo'])
+        && request.resource.data.status in ['ativo', 'bloqueado'] && texto(request.resource.data.motivo, 300);
+
+      // Conta bloqueada não se apaga: senão bastaria apagar e criar de novo para voltar.
+      allow delete: if (entrou() && request.auth.uid == uid && resource.data.status != 'bloqueado')
+        || (admin() && request.auth.uid != uid);
+
+      // O acervo: só a própria pessoa lê. O admin pode apagar junto com a conta, mas não ver.
+      match /dados/{parte} {
+        allow read: if ativo(uid);
+        allow create, update: if ativo(uid) && parte.matches('^(f[0-9a-f]|listas)$')
+          && request.resource.data.keys().hasOnly(['faixas', 'listas']);
+        allow delete: if (entrou() && request.auth.uid == uid) || admin();
+      }
+
+      // Apresenta dois aparelhos da mesma pessoa. Só ela lê e grava; some quando termina.
+      match /ponte/{aparelho} {
+        allow read, delete: if ativo(uid);
+        allow create, update: if ativo(uid)
+          && request.resource.data.keys().hasOnly(['tipo', 'ids', 'oferta', 'resposta', 'acesso', 'andamento', 'quando'])
+          && request.resource.data.ids is list && request.resource.data.ids.size() <= 5000
+          && texto(request.resource.data.get('tipo', ''), 10)
+          && (request.resource.data.get('acesso', null) == null || texto(request.resource.data.acesso, 20000))
+          && texto(request.resource.data.get('andamento', ''), 1000)
+          && texto(request.resource.data.oferta, 20000)
+          && (request.resource.data.resposta == null || texto(request.resource.data.resposta, 20000));
+      }
+    }
+
+    match /historico/{id} {
+      allow read: if admin();
+      allow create: if admin() && request.resource.data.por == request.auth.uid && request.resource.data.quando == request.time;
+    }
+
+    match /erros/{id} {
+      allow read, delete: if admin();
+      allow create: if ativo(request.auth.uid) && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'onde', 'codigo', 'aparelho', 'quando'])
+        && texto(request.resource.data.onde, 60) && texto(request.resource.data.codigo, 80)
+        && texto(request.resource.data.aparelho, 200) && request.resource.data.quando == request.time;
+    }
+  }
+}
