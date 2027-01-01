@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, EllipsisVertical, Gauge, Heart, ListMusic, Moon, Pause, Play, Repeat, Repeat1, RotateCcw, RotateCw, Shuffle, SkipBack, SkipForward, Square, Volume2, X } from 'lucide-react';
-import { faixa as acharFaixa, liberarPastas, mudarFaixas, useAcervo } from '../lib/acervo';
+import { alternarRadio, faixa as acharFaixa, liberarPastas, mudarFaixas, radioSalva, useAcervo } from '../lib/acervo';
 import { plural, tempo } from '../lib/organizar';
 import { alternar, anterior, audio, dormirEm, irAoTempo, irPara, marcarTrecho, mudarAleatorio, mudarFila, mudarRepetir, mudarVelocidade, mudarVolume, parar, proxima, useInstante, usePlayer } from '../lib/player';
 import { useOnda } from '../lib/som';
@@ -34,15 +34,15 @@ export function Mini() {
     <section className="mini" aria-label="Player">
       <a className="abrir" href={link('tocando')} aria-label={`Abrir player: ${f.titulo}`}>
         <Capa faixa={f} />
-        <span className="min-w-0"><span className="uma-linha font-semibold">{f.titulo}</span><span className="uma-linha text-sm">{p.erro ? p.erro.texto : f.artista || 'Áudio'}</span></span>
+        <span className="min-w-0"><span className="uma-linha font-semibold">{f.titulo}</span><span className="uma-linha text-sm">{p.erro ? p.erro.texto : p.carregando && f.radio ? 'Ligando a rádio' : f.artista || 'Áudio'}</span></span>
       </a>
-      <Repetir />
+      {!f.radio && <Repetir />}
       <button className="so-icone" onClick={parar} aria-label="Parar e fechar" title="Parar e fechar"><Square fill="currentColor" size={18} /></button>
       <div className="comandos">
         <button className="so-icone" onClick={anterior} aria-label="Anterior"><SkipBack fill="currentColor" size={22} /></button>
         <button className="so-icone" onClick={alternar} aria-label={p.tocando ? 'Pausar' : 'Tocar'}>{p.tocando ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}</button>
         <button className="so-icone" onClick={() => proxima()} aria-label="Próxima"><SkipForward fill="currentColor" size={22} /></button>
-        <span className="numero text-xs">{tempo(t)}</span><Posicao /><span className="numero text-xs mr-2">{tempo(d)}</span>
+        {f.radio ? <span className="flex-1 text-sm px-2">Ao vivo</span> : <><span className="numero text-xs">{tempo(t)}</span><Posicao /><span className="numero text-xs mr-2">{tempo(d)}</span></>}
       </div>
       <label className="volume"><Volume2 size={20} aria-hidden /><input type="range" min="0" max="1" step="0.05" defaultValue={audio.volume} onChange={(e) => mudarVolume(+e.target.value)} aria-label="Volume" /></label>
     </section>
@@ -79,6 +79,7 @@ export default function Tocando() {
   const f = acharFaixa(p.atual);
   useEffect(() => { ref.current?.focus(); if (!f) voltar(); }, [!f]);
   if (!f) return null;
+  const favorita = f.radio ? radioSalva(f.id) : !!f.favorita;
   const longo = f.tipo === 'audio' || f.duracao > 1200;
   return (
     <section className="tocando" aria-label="Tocando agora" ref={ref} tabIndex={-1}>
@@ -86,33 +87,33 @@ export default function Tocando() {
         <div className="flex justify-between -mx-2">
           <button className="so-icone" onClick={voltar} aria-label="Fechar player"><ChevronDown size={28} /></button>
           <span className="flex"><button className="so-icone" onClick={parar} aria-label="Parar e fechar" title="Parar e fechar"><Square fill="currentColor" size={18} /></button>
-            <button className="so-icone" onClick={() => abrirFolha({ tipo: 'menu', faixa: f })} aria-label="Opções da faixa"><EllipsisVertical /></button></span>
+            {!f.radio && <button className="so-icone" onClick={() => abrirFolha({ tipo: 'menu', faixa: f })} aria-label="Opções da faixa"><EllipsisVertical /></button>}</span>
         </div>
         <div className="flex-1 grid py-4"><Capa faixa={f} /></div>
         <div className="flex items-start gap-2 mb-4">
           <div className="flex-1 min-w-0"><h1 className="line-clamp-2">{f.titulo}</h1><p className="sub text-lg! uma-linha">{f.artista || (longo ? 'Áudio' : 'Artista desconhecido')}</p></div>
-          <button className="so-icone" onClick={() => mudarFaixas(f.id, { favorita: !f.favorita })} aria-pressed={!!f.favorita} aria-label="Favorita"><Heart fill={f.favorita ? 'currentColor' : 'none'} /></button>
+          <button className="so-icone" onClick={() => (f.radio ? alternarRadio(f) : mudarFaixas(f.id, { favorita: !f.favorita }))} aria-pressed={favorita} aria-label="Favorita"><Heart fill={favorita ? 'currentColor' : 'none'} /></button>
         </div>
-        <Onda id={f.id} pulos={longo ? [15, 30] : [10, 10]} />
-        <div className="flex items-center justify-between my-4">
-          <button className={`so-icone ${p.aleatorio ? 'aceso' : ''}`} onClick={mudarAleatorio} aria-pressed={p.aleatorio} aria-label="Misturar"><Shuffle size={22} /></button>
+        {f.radio ? <p className="font-semibold text-center" role="status">{p.carregando ? 'Ligando a rádio' : p.tocando ? 'Ao vivo' : 'Parada'}</p> : <Onda id={f.id} pulos={longo ? [15, 30] : [10, 10]} />}
+        <div className={`flex items-center my-4 ${f.radio ? 'justify-center gap-8' : 'justify-between'}`}>
+          {!f.radio && <button className={`so-icone ${p.aleatorio ? 'aceso' : ''}`} onClick={mudarAleatorio} aria-pressed={p.aleatorio} aria-label="Misturar"><Shuffle size={22} /></button>}
           <button className="so-icone" onClick={anterior} aria-label="Anterior"><SkipBack fill="currentColor" size={28} /></button>
           <button className="so-icone grande" onClick={alternar} aria-label={p.tocando ? 'Pausar' : 'Tocar'} aria-busy={p.carregando}>{p.tocando ? <Pause fill="currentColor" size={32} /> : <Play fill="currentColor" size={32} />}</button>
           <button className="so-icone" onClick={() => proxima()} aria-label="Próxima"><SkipForward fill="currentColor" size={28} /></button>
-          <Repetir />
+          {!f.radio && <Repetir />}
         </div>
         <AvisoDoPlayer />
         <div className="flex justify-center flex-wrap gap-2 mt-2">
-          <button className="chip flex items-center gap-1.5" onClick={() => setFolha('fila')}><ListMusic size={18} />Fila</button>
+          {!f.radio && <><button className="chip flex items-center gap-1.5" onClick={() => setFolha('fila')}><ListMusic size={18} />Fila</button>
           <button className="chip flex items-center gap-1.5" aria-pressed={!!p.trecho} aria-label={!p.trecho ? 'Repetir trecho' : p.trecho.b === null ? 'Marcar o fim do trecho' : 'Desligar a repetição do trecho'}
-            onClick={() => { if (!p.trecho) avisar('Começo marcado. Toque de novo onde o trecho termina.'); marcarTrecho(); }}><Repeat size={18} />{!p.trecho ? 'Trecho' : `${tempo(p.trecho.a)} a ${p.trecho.b === null ? '…' : tempo(p.trecho.b)}`}</button>
+            onClick={() => { if (!p.trecho) avisar('Começo marcado. Toque de novo onde o trecho termina.'); marcarTrecho(); }}><Repeat size={18} />{!p.trecho ? 'Trecho' : `${tempo(p.trecho.a)} a ${p.trecho.b === null ? '…' : tempo(p.trecho.b)}`}</button></>}
           <button className="chip flex items-center gap-1.5" onClick={() => setFolha('dormir')}><Moon size={18} />{p.dormir === 'faixa' ? 'Até o fim da faixa' : p.dormir ? `Até ${new Date(p.dormir).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : 'Dormir'}</button>
           {longo && <button className="chip flex items-center gap-1.5" onClick={() => setFolha('velocidade')}><Gauge size={18} />{String(p.velocidade).replace('.', ',')}x</button>}
         </div>
       </div>
       {folha === 'fila' && <Fila aoFechar={() => setFolha(null)} />}
       {folha === 'dormir' && <Folha titulo="Parar de tocar em" aoFechar={() => setFolha(null)}>
-        {[[15, '15 minutos'], [30, '30 minutos'], [45, '45 minutos'], [60, '1 hora'], ['faixa', 'Quando esta faixa acabar'], ...(p.dormir ? [[null, 'Desligar o timer']] : [])].map(([v, nome]) => <button key={nome} className="opcao" onClick={() => { dormirEm(v); setFolha(null); }}>{nome}</button>)}
+        {[[15, '15 minutos'], [30, '30 minutos'], [45, '45 minutos'], [60, '1 hora'], ...(f.radio ? [] : [['faixa', 'Quando esta faixa acabar']]), ...(p.dormir ? [[null, 'Desligar o timer']] : [])].map(([v, nome]) => <button key={nome} className="opcao" onClick={() => { dormirEm(v); setFolha(null); }}>{nome}</button>)}
       </Folha>}
       {folha === 'velocidade' && <Folha titulo="Velocidade" aoFechar={() => setFolha(null)}><div className="flex flex-wrap gap-2">
         {[0.75, 1, 1.25, 1.5, 1.75, 2, 2.5].map((v) => <button key={v} className="chip" aria-pressed={p.velocidade === v} onClick={() => { mudarVelocidade(v); setFolha(null); }}>{String(v).replace('.', ',')}x</button>)}

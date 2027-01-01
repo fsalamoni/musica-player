@@ -10,6 +10,7 @@
     "test": "vitest run src",
     "test:regras": "firebase emulators:exec --only firestore --project demo-player \"vitest run testes/regras.test.js\"",
     "test:tela": "node testes/tela.mjs",
+    "test:radios": "node testes/radios.mjs",
     "test:conta": "EMAIL_ADMIN=dono@x.com node ferramentas/preparar.mjs && VITE_EMULADOR=1 vite build --outDir /tmp/dist-emulador --emptyOutDir --logLevel error && firebase emulators:exec --config firebase.publicar.json --only auth,firestore --project demo-player \"node testes/conta.mjs\""
   },
   "dependencies": {

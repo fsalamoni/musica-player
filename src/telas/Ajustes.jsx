@@ -216,6 +216,8 @@ export const Privacidade = () => (
     <p>O app pede a permissão mais restrita do Google: só alcança arquivos que ele criou ou que você marcou. Ele usa esse acesso para tocar, enviar e organizar suas faixas, sempre a seu pedido, e não o usa para anúncios nem para treinar inteligência artificial. O acesso dura uma hora e você pode desconectar quando quiser.</p>
     <h2>Entre os seus aparelhos</h2>
     <p>Quando você traz músicas de um aparelho para outro, elas vão direto, cifradas, e só entre aparelhos da mesma conta. Quando você manda um aparelho enviar músicas ao Drive, ele recebe a sua autorização cifrada, usa só para esse envio e a perde em até uma hora. O servidor apenas apresenta um ao outro, e um serviço do Google ajuda a encontrar o caminho na rede.</p>
+    <h2>Rádios</h2>
+    <p>A aba Descobrir consulta o Radio Browser, um catálogo público de rádios, e conta ali, sem o seu nome, cada rádio que você liga. O som e a imagem vêm direto do site de cada rádio, que, como qualquer site, vê o endereço de internet do seu aparelho. Nada do seu acervo é enviado.</p>
     <h2>Análise do som</h2>
     <p>O reconhecimento de música, voz e estilo roda dentro do aparelho. Nenhum som é enviado.</p>
     <h2>Erros técnicos</h2>
