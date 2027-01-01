@@ -5,7 +5,7 @@ import { POR_VEZ, buscarRadios } from '../lib/radios';
 import { tocar, usePlayer } from '../lib/player';
 import { LinhaFaixa, Vazio } from '../pecas';
 
-const ESTILOS = [['', 'Todos'], ['sertanejo', 'Sertanejo'], ['mpb', 'MPB'], ['samba', 'Samba'], ['pagode', 'Pagode'], ['forro', 'Forró'], ['gospel', 'Gospel'], ['rock', 'Rock'], ['pop', 'Pop'], ['80s', 'Anos 80'], ['jazz', 'Jazz'], ['classical', 'Clássica'], ['electronic', 'Eletrônica'], ['news', 'Notícias']];
+const ESTILOS = [['', 'Todos'], ['sertanejo', 'Sertanejo'], ['mpb', 'MPB'], ['samba', 'Samba'], ['pagode', 'Pagode'], ['forro,forró', 'Forró'], ['gospel', 'Gospel'], ['rock', 'Rock'], ['pop', 'Pop'], ['80s', 'Anos 80'], ['jazz', 'Jazz'], ['classical', 'Clássica'], ['electronic,eletronica,eletrônica', 'Eletrônica'], ['news,noticias,notícias,jornalismo', 'Notícias']];
 const nomeDoPais = new Intl.DisplayNames('pt-BR', { type: 'region' });
 const PAISES = ['AR', 'AU', 'CA', 'CL', 'CO', 'CU', 'DE', 'ES', 'FR', 'GB', 'IE', 'IT', 'JM', 'JP', 'MX', 'PT', 'US', 'UY'].map((c) => [c, nomeDoPais.of(c)]).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
 let guardado = { nome: '', estilo: '', pais: 'BR' };
@@ -64,7 +64,8 @@ export default function Descobrir() {
         <Radios radios={r.radios} />
         {r.fase === 'buscando' && <p className="sub py-3" role="status">Procurando rádios</p>}
         {r.fase === 'erro' && <Vazio titulo={navigator.onLine ? 'O catálogo de rádios não respondeu' : 'Sem internet'}>{navigator.onLine ? 'Costuma voltar em instantes.' : 'As rádios precisam de internet. Suas músicas guardadas continuam tocando.'}<br /><button className="bt mt-3" onClick={() => buscar(r.pular)}>Tentar de novo</button></Vazio>}
-        {r.fase === 'pronto' && !r.radios.length && !r.tem && <Vazio titulo="Nenhuma rádio encontrada">Tente outro estilo ou escolha “Mundo todo”.</Vazio>}
+        {r.fase === 'pronto' && !r.radios.length && !r.tem && <Vazio titulo="Nenhuma rádio encontrada">Confira o nome ou tente outro estilo.</Vazio>}
+        {r.fase === 'pronto' && !r.tem && r.radios.length < 15 && v.pais && <button className="bt leve largo mt-3" onClick={() => mudar({ pais: '' })}>Procurar no mundo todo</button>}
         {r.fase === 'pronto' && r.tem && <button className="bt leve largo mt-3" onClick={() => buscar(r.pular + POR_VEZ)}>Mostrar mais</button>}
       </section>
     </>

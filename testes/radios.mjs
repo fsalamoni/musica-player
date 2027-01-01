@@ -21,6 +21,7 @@ const tocando = () => p.waitForFunction(() => document.querySelector('.mini butt
 try {
   await p.goto('http://localhost:4198/');
   // Catálogo simulado: o primeiro servidor está fora do ar, para provar a troca.
+  const pediu = async (f) => { for (let i = 0; i < 30 && !pedidos.some(f); i++) await p.waitForTimeout(100); assert.ok(pedidos.some(f), pedidos.join(' ')); };
   const pedidos = [], cors = { 'access-control-allow-origin': '*' };
   const radio = (n, x) => ({ stationuuid: `u${n}`, name: `Rádio ${n}`, url_resolved: `https://som.teste/${n}`, favicon: '', tags: 'mpb,samba', country: 'Brazil', state: 'São Paulo', hls: 0, ...x });
   await ctx.route(/radio-browser\.info/, (rota) => {
@@ -39,8 +40,7 @@ try {
   await p.locator('.faixa', { hasText: 'Rádio 1' }).locator('.corpo').click();
   await tocando();
   await p.getByText('Ao vivo', { exact: true }).waitFor();
-  await p.waitForTimeout(500);
-  assert.ok(pedidos.includes('/json/url/u1'));
+  await pediu((x) => x === '/json/url/u1');
   await p.getByRole('button', { name: 'Favorita: Rádio 1' }).click();
   await p.getByRole('region', { name: 'Minhas rádios' }).getByText('Rádio 1').waitFor();
   await foto('14-descobrir');
@@ -57,8 +57,11 @@ try {
   await p.goBack();
   await p.getByRole('button', { name: 'MPB', exact: true }).click();
   await p.waitForFunction(() => document.querySelectorAll('.faixa').length === 2);
-  for (let i = 0; i < 20 && !pedidos.some((x) => /tag=mpb&countrycode=BR/.test(x)); i++) await p.waitForTimeout(100);
-  assert.ok(pedidos.some((x) => /tag=mpb&countrycode=BR/.test(x)));
+  await pediu((x) => /tag=mpb&countrycode=BR/.test(x));
+  await p.getByRole('button', { name: 'Forró', exact: true }).click();
+  await p.getByRole('button', { name: 'Procurar no mundo todo' }).click();
+  await p.waitForFunction(() => document.querySelectorAll('.faixa').length === 2); // as duas grafias, sem repetir rádio
+  for (const tag of ['forro', 'forr%C3%B3']) await pediu((x) => x.includes(`tag=${tag}`) && !x.includes('countrycode'));
   await p.getByRole('button', { name: 'Todos', exact: true }).click();
   await p.getByRole('searchbox').fill('xyz');
   await p.getByText('Nenhuma rádio encontrada').waitFor();

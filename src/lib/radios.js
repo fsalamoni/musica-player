@@ -40,14 +40,21 @@ export function lerRadio(r, tocaHls = false) {
   };
 }
 
+/** `estilo` pode ter várias grafias separadas por vírgula: para o catálogo, forro e forró são estilos diferentes. */
 export async function buscarRadios({ nome = '', estilo = '', pais = '', pular = 0 }) {
+  const paginas = await Promise.all(estilo.split(',').map((tag) => buscarPagina({ nome, tag, pais, pular })));
+  const tocaHls = !!new Audio().canPlayType('application/vnd.apple.mpegurl');
+  return {
+    radios: paginas.flat().sort((a, b) => b.clickcount - a.clickcount).map((x) => lerRadio(x, tocaHls)).filter(Boolean),
+    tem: paginas.some((p) => p.length === POR_VEZ),
+  };
+}
+function buscarPagina({ nome, tag, pais, pular }) {
   const q = new URLSearchParams({ hidebroken: 'true', is_https: 'true', order: 'clickcount', reverse: 'true', limit: POR_VEZ, offset: pular });
   if (nome) q.set('name', nome);
-  if (estilo) q.set('tag', estilo);
+  if (tag) q.set('tag', tag);
   if (pais) q.set('countrycode', pais);
-  const r = await consultar(`/json/stations/search?${q}`);
-  const tocaHls = !!new Audio().canPlayType('application/vnd.apple.mpegurl');
-  return { radios: r.map((x) => lerRadio(x, tocaHls)).filter(Boolean), tem: r.length === POR_VEZ };
+  return consultar(`/json/stations/search?${q}`);
 }
 
 /** O catálogo pede este aviso a cada rádio ligada; é o que ordena as mais ouvidas. */
