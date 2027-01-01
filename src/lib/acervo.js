@@ -2,10 +2,11 @@
 import { useSyncExternalStore } from 'react';
 import { chaves, gravar, ler, lerTudo, por, tirar, usarBanco } from './db';
 
-const AJUSTES = { manterOffline: false, ia: false, guardarDoDrive: true };
+const AJUSTES = { manterOffline: false, ia: false, guardarDoDrive: true, radios: [] };
 let estado = { dono: null, pronto: false, faixas: [], removidas: [], listas: [], pastas: [], ajustes: AJUSTES, importando: null };
 const mapa = new Map();
 const mapaListas = new Map();
+const radios = new Map(); // da aba Descobrir: tocam, mas não entram no acervo nem na nuvem
 const ouvintes = new Set();
 let aoMudar = () => {}; // a nuvem se inscreve para enviar o que mudou
 
@@ -16,7 +17,8 @@ function emitir(parte = {}) {
 const assinar = (f) => { ouvintes.add(f); return () => ouvintes.delete(f); };
 export const useAcervo = () => useSyncExternalStore(assinar, () => estado);
 export const lerAcervo = () => estado;
-export const faixa = (id) => mapa.get(id);
+export const faixa = (id) => mapa.get(id) || radios.get(id);
+export const porRadios = (lista) => lista.forEach((r) => radios.set(r.id, r));
 export const registrarNuvem = (f) => { aoMudar = f; };
 
 /** `semPasta`: a pasta dela foi tirada neste aparelho. Some daqui, volta com a pasta, e os outros aparelhos nem ficam sabendo. */
@@ -41,7 +43,7 @@ export async function abrirAcervo(dono) {
   if (estado.dono === dono && estado.pronto) return;
   emitir({ dono, pronto: false, faixas: [], removidas: [], listas: [], pastas: [], importando: null });
   await usarBanco(dono);
-  mapa.clear(); mapaListas.clear();
+  mapa.clear(); mapaListas.clear(); radios.clear();
   const [faixas, listas, pastas, ajustes] = await Promise.all([lerTudo('faixas'), lerTudo('listas'), lerTudo('pastas'), ler('kv', 'ajustes')]);
   faixas.forEach((f) => mapa.set(f.id, f));
   listas.forEach((l) => mapaListas.set(l.id, l));
@@ -116,6 +118,10 @@ export function mudarAjustes(parte) {
   emitir({ ajustes });
   return por('kv', 'ajustes', ajustes);
 }
+
+/** Rádios marcadas com o coração. Ficam só neste aparelho. */
+export const radioSalva = (id) => estado.ajustes.radios.some((r) => r.id === id);
+export const alternarRadio = (r) => mudarAjustes({ radios: radioSalva(r.id) ? estado.ajustes.radios.filter((x) => x.id !== r.id) : [r, ...estado.ajustes.radios] });
 
 export async function porPasta(pasta) {
   const { liberada, ...dados } = pasta;

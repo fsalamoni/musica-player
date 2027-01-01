@@ -72,7 +72,8 @@ export function useCapa(chave) {
 const TONS = [['#14342b', '#f58a93'], ['#f58a93', '#14342b'], ['#bfe3d0', '#14342b'], ['#2f6b57', '#ffd9dc'], ['#ffd9dc', '#b8283f'], ['#7fbf9f', '#ffffff']];
 /** Sem capa no arquivo, uma fruta própria: cor e corte saem do nome do álbum ou do artista. */
 export function Capa({ faixa, nome, className = '' }) {
-  const url = useCapa(faixa?.capa);
+  const url = useCapa(faixa?.capa), [falhou, setFalhou] = useState(null);
+  if (faixa?.imagem && falhou !== faixa.imagem) return <img className={`capa ${className}`} src={faixa.imagem} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFalhou(faixa.imagem)} />;
   if (url) return <img className={`capa ${className}`} src={url} alt="" />;
   const base = nome || faixa?.album || faixa?.artista || faixa?.titulo || '?';
   let n = 7;
@@ -82,7 +83,7 @@ export function Capa({ faixa, nome, className = '' }) {
 }
 
 /* ---------- lista de faixas ---------- */
-export const disponivel = (f) => f.offline || f.locais?.length || (f.driveId && navigator.onLine);
+export const disponivel = (f) => (f.radio ? navigator.onLine : f.offline || f.locais?.length || (f.driveId && navigator.onLine));
 
 export function LinhaFaixa({ faixa: f, atual, aoTocar, aoMenu, marcada, children }) {
   return (

@@ -9,6 +9,7 @@ Aplicativo para organizar e ouvir as músicas e os áudios do seu celular e do s
 - Passa músicas direto de um aparelho para outro da mesma conta, com o app aberto nos dois.
 - Do celular, manda o computador aberto enviar as músicas dele ao Drive.
 - Analisa o som no próprio aparelho (modelo YAMNet) para separar voz de música, sugerir estilos e achar músicas parecidas. Nenhum som sai do aparelho.
+- Toca rádios do mundo todo pela internet, na aba Descobrir, com o catálogo público do [Radio Browser](https://www.radio-browser.info).
 - Traz e organiza músicas no Google Drive da pessoa, com prévia antes e opção de desfazer depois.
 - Contas com login do Google. O acervo de cada pessoa é separado do das outras. O administrador aprova, convida e bloqueia contas, mas não vê o acervo de ninguém.
 
@@ -35,9 +36,10 @@ npx firebase-tools@14 --version   # os dois testes abaixo usam o Firebase CLI e 
 npm run test:regras   # separação entre usuários
 npm run test:conta    # login, dois aparelhos, admin e Drive simulado
 bash testes/sons.sh && npm run build && npm run test:tela   # o app inteiro em um celular simulado
+npm run test:radios   # a aba Descobrir, com rádios simuladas
 ```
 
-`test:tela` e `test:conta` precisam do Playwright instalado e dos áudios criados por `testes/sons.sh` (que usa o ffmpeg).
+`test:tela`, `test:radios` e `test:conta` precisam do Playwright instalado e dos áudios criados por `testes/sons.sh` (que usa o ffmpeg).
 
 ## Publicar
 

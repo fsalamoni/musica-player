@@ -1,6 +1,6 @@
 import { StrictMode, lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Library, ListMusic, Search, Settings2 } from 'lucide-react';
+import { Compass, Library, ListMusic, Search, Settings2 } from 'lucide-react';
 import './estilo.css';
 import { abrirAcervo, consertarRemovidas, lerAcervo, liberarPastas, useAcervo } from './lib/acervo';
 import { mudarDono, temAcervo } from './lib/db';
@@ -12,6 +12,7 @@ import { iniciarPwa, usePwa } from './lib/pwa';
 import { FolhaAberta } from './acoes';
 import { Recado, avisar, link, useCaminho } from './pecas';
 import Biblioteca, { Buscar, Grupo, ligarIa } from './telas/Biblioteca';
+import Descobrir from './telas/Descobrir';
 import Playlists, { Automatica, Playlist } from './telas/Playlists';
 import Tocando, { AvisoDoPlayer, Mini } from './telas/Tocando';
 import Ajustes, { Privacidade, Removidas, Repetidas, TelaDrive } from './telas/Ajustes';
@@ -102,7 +103,7 @@ function App() {
   return <Casca conta={conta} />;
 }
 
-const NAV = [['', 'Biblioteca', Library], ['playlists', 'Playlists', ListMusic], ['buscar', 'Buscar', Search], ['ajustes', 'Ajustes', Settings2]];
+const NAV = [['', 'Biblioteca', Library], ['descobrir', 'Descobrir', Compass], ['playlists', 'Playlists', ListMusic], ['buscar', 'Buscar', Search], ['ajustes', 'Ajustes', Settings2]];
 const SECAO = { grupo: '', playlist: 'playlists', auto: 'playlists', admin: 'ajustes', privacidade: 'ajustes' };
 
 function Casca({ conta }) {
@@ -129,7 +130,7 @@ function Casca({ conta }) {
           <Avisos conta={conta} />
           <Suspense fallback={<p className="sub" role="status">Abrindo</p>}>
             {t === 'grupo' ? <Grupo tipo={x} campo={y} chave={z} />
-              : t === 'playlists' ? <Playlists /> : t === 'playlist' ? <Playlist key={x} id={x} /> : t === 'auto' ? <Automatica id={x} />
+              : t === 'descobrir' ? <Descobrir /> : t === 'playlists' ? <Playlists /> : t === 'playlist' ? <Playlist key={x} id={x} /> : t === 'auto' ? <Automatica id={x} />
                 : t === 'buscar' ? <Buscar />
                   : t === 'ajustes' ? (x === 'drive' && conta.fase === 'dentro' ? <TelaDrive /> : x === 'repetidas' ? <Repetidas /> : x === 'removidas' ? <Removidas /> : <Ajustes />)
                     : t === 'privacidade' ? <Privacidade /> : t === 'admin' && conta.admin ? <Admin /> : <Biblioteca />}

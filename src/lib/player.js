@@ -1,8 +1,9 @@
 /** O player: fila, troca de faixa, tela bloqueada, velocidade e timer. */
 import { useSyncExternalStore } from 'react';
-import { faixa, lerAcervo, liberarPastas, mudarFaixas, viva } from './acervo';
+import { faixa, lerAcervo, liberarPastas, mudarFaixas, porRadios, viva } from './acervo';
 import { ler, por } from './db';
 import { arquivoDaPasta } from './importar';
+import { contarOuvinte } from './radios';
 
 export const audio = new Audio();
 audio.preload = 'auto';
@@ -52,9 +53,16 @@ const MENSAGENS = {
   DriveFechado: { texto: 'É preciso entrar de novo no Google Drive.', acao: 'drive' },
   SemInternet: { texto: 'Esta faixa está só no Drive e o aparelho está sem internet.', acao: null },
 };
+const ehRadio = () => !!faixa(estado.atual)?.radio;
+const erroDaRadio = () => ({ texto: navigator.onLine ? 'Esta rádio não respondeu. Tente de novo ou escolha outra.' : 'O aparelho está sem internet, e as rádios precisam dela.', acao: null });
 const mensagem = (e) => MENSAGENS[e.name] || { texto: 'Este arquivo não pôde ser tocado.', acao: null };
 /** Problemas que se repetiriam em todas as faixas: parar e explicar, em vez de pular a fila inteira. */
 const PARA_TUDO = ['PastaFechada', 'NotAllowedError', 'DriveFechado'];
+
+/** Há rádios que aceitam a ligação e nunca mandam som: sem prazo, a tela esperaria para sempre. */
+const comPrazo = (p) => { let t; return Promise.race([p, new Promise((_, ruim) => { t = setTimeout(() => ruim(new Error('sem resposta')), 15000); })]).finally(() => clearTimeout(t)); };
+/** Solta a ligação da rádio: mesmo pausada, ela continuaria gastando internet. */
+function desligar() { audio.removeAttribute('src'); audio.load(); url = null; }
 
 function largarPronta() { if (pronta && pronta.url !== url) URL.revokeObjectURL(pronta.url); pronta = null; }
 
@@ -66,7 +74,7 @@ async function carregar(pos, { tocar = true, toque = false, seguidas = 0, sentid
   emitir({ pos, atual: f.id, carregando: true, erro: null, trecho: null });
   try {
     // A próxima já fica aberta: com a tela bloqueada, a troca não espera nada.
-    const novo = pronta?.id === f.id ? pronta.url : URL.createObjectURL(await obter(f, toque));
+    const novo = f.radio || (pronta?.id === f.id ? pronta.url : URL.createObjectURL(await obter(f, toque)));
     if (minha !== vez) { URL.revokeObjectURL(novo); return; }
     if (pronta?.url === novo) pronta = null; else largarPronta();
     const velha = url;
@@ -79,13 +87,18 @@ async function carregar(pos, { tocar = true, toque = false, seguidas = 0, sentid
     if (continua && f.posicao > 5 && f.posicao < f.duracao - 10) audio.currentTime = f.posicao;
     mostrarNaTelaBloqueada(f);
     emitirTempo();
-    if (tocar) await audio.play();
+    if (tocar) await (f.radio ? comPrazo(audio.play()) : audio.play());
     if (minha !== vez) return;
+    if (f.radio && tocar) contarOuvinte(f);
     emitir({ carregando: false });
     lembrarFila();
     prepararProxima();
   } catch (e) {
     if (minha !== vez || e.name === 'AbortError') return;
+    if (f.radio) {
+      desligar();
+      return emitir({ carregando: false, tocando: false, erro: { ...(e.name === 'NotAllowedError' ? mensagem(e) : erroDaRadio()), id: f.id } });
+    }
     emitir({ carregando: false, tocando: false, erro: { ...mensagem(e), id: f.id } });
     if (!PARA_TUDO.includes(e.name) && tocar && seguidas < Math.min(estado.fila.length - 1, 20) && estado.fila[pos + sentido]) {
       return carregar(pos + sentido, { tocar, seguidas: seguidas + 1, sentido });
@@ -101,7 +114,7 @@ function posicaoSeguinte() {
 
 async function prepararProxima() {
   const f = faixa(estado.fila[posicaoSeguinte()]);
-  if (!f || pronta?.id === f.id || f.id === estado.atual) return;
+  if (!f || f.radio || pronta?.id === f.id || f.id === estado.atual) return;
   largarPronta();
   const minha = vez;
   try {
@@ -140,11 +153,11 @@ export function proxima(toque = true) {
   if (p >= 0) return carregar(p, { toque });
 }
 export function anterior() {
-  if (audio.currentTime > 4 || estado.pos <= 0) { audio.currentTime = 0; return emitirTempo(); }
+  if (ehRadio() ? estado.pos <= 0 : audio.currentTime > 4 || estado.pos <= 0) return irAoTempo(0);
   return carregar(estado.pos - 1, { toque: true, sentido: -1 });
 }
 export function irAoTempo(t) {
-  if (!url) return;
+  if (!url || ehRadio()) return;
   audio.currentTime = Math.max(0, Math.min(t, audio.duration || t));
   ultimoT = audio.currentTime;
   emitirTempo();
@@ -216,7 +229,7 @@ export function dormirEm(quando) {
 }
 
 /* ---------- lembrar entre aberturas ---------- */
-const lembrarFila = () => { if (lerAcervo().pronto) por('kv', 'fila', { fila: estado.fila, pos: estado.pos, original, aleatorio: estado.aleatorio, repetir: estado.repetir, velocidade: estado.velocidade }).catch(() => {}); };
+const lembrarFila = () => { if (lerAcervo().pronto) por('kv', 'fila', { radios: estado.fila.map(faixa).filter((f) => f?.radio), fila: estado.fila, pos: estado.pos, original, aleatorio: estado.aleatorio, repetir: estado.repetir, velocidade: estado.velocidade }).catch(() => {}); };
 function guardarPosicao() {
   const f = faixa(estado.atual);
   if (!f || !url || !(f.tipo === 'audio' || f.duracao > 1200)) return;
@@ -225,8 +238,9 @@ function guardarPosicao() {
 }
 /** Ao abrir o app: a última fila volta parada, pronta para um toque. */
 export async function restaurarFila() {
-  const { original: antes, ...r } = await ler('kv', 'fila') || {}; // ler antes: parar() grava a fila vazia
+  const { original: antes, radios = [], ...r } = await ler('kv', 'fila') || {}; // ler antes: parar() grava a fila vazia
   parar();
+  porRadios(radios);
   if (!r.fila?.length) return emitirTempo();
   const existe = (id) => viva(faixa(id));
   const atual = r.fila[r.pos], fila = r.fila.filter(existe);
@@ -243,6 +257,7 @@ async function mostrarNaTelaBloqueada(f) {
   const dados = { title: f.titulo, artist: f.artista || 'Meu Player', album: f.album };
   const por_ = (src, type, sizes) => { navigator.mediaSession.metadata = new MediaMetadata({ ...dados, artwork: [{ src, type, sizes }] }); };
   por_(new URL('icone-512.png', document.baseURI).href, 'image/png', '512x512');
+  if (f.imagem) return por_(f.imagem);
   const capa = f.capa && await ler('capas', f.capa);
   if (capa && estado.atual === f.id) {
     if (capaUrl) URL.revokeObjectURL(capaUrl);
@@ -263,8 +278,15 @@ if ('mediaSession' in navigator) {
 }
 
 audio.addEventListener('play', () => emitir({ tocando: true, erro: null }));
-audio.addEventListener('pause', () => { emitir({ tocando: false }); guardarPosicao(); });
+audio.addEventListener('pause', () => { emitir({ tocando: false }); guardarPosicao(); if (ehRadio() && !estado.carregando) desligar(); });
+/** A transmissão caiu. Se vinha tocando, liga de novo (troca de Wi-Fi para dados, por exemplo); senão, explica. */
+function radioCaiu() {
+  if (escutados > 10) return carregar(estado.pos);
+  desligar();
+  emitir({ tocando: false, erro: { ...erroDaRadio(), id: estado.atual } });
+}
 audio.addEventListener('ended', () => {
+  if (ehRadio()) return estado.carregando ? undefined : radioCaiu();
   if (estado.trecho && estado.trecho.b !== null) { irAoTempo(estado.trecho.a); audio.play(); return; }
   const f = faixa(estado.atual);
   if (f?.posicao) mudarFaixas(f.id, { posicao: 0 });
@@ -276,6 +298,7 @@ audio.addEventListener('ended', () => {
 });
 audio.addEventListener('error', () => {
   if (!url || estado.carregando) return; // no carregamento, quem trata é carregar()
+  if (ehRadio()) return radioCaiu();
   emitir({ tocando: false, erro: { texto: 'A reprodução parou por um problema no arquivo.', acao: null } });
 });
 audio.addEventListener('timeupdate', () => {
